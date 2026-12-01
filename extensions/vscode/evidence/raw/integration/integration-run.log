@@ -1,0 +1,62 @@
+[90m[main 2026-12-01T21:39:45.260Z][0m [node-compile-cache] main: packaged cache enabled (status: enabled, configured: /Applications/Visual Studio Code.app/Contents/Resources/app/node-compile-cache/main, active: /Applications/Visual Studio Code.app/Contents/Resources/app/node-compile-cache/main/v24.22.1-arm64-f7f3bcf2)
+[90m[main 2026-12-01T21:39:45.277Z][0m StorageMainService: creating application shared storage
+[90m[main 2026-12-01T21:39:45.372Z][0m [shared storage] Creating shared storage database at ':memory:' (wasCreated: true)
+[90m[main 2026-12-01T21:39:45.372Z][0m [shared storage] Initializing fallback application storage (path: in-memory)
+[90m[main 2026-12-01T21:39:45.401Z][0m [shared storage] Fallback application storage initialized with 3 items
+[90m[main 2026-12-01T21:39:45.401Z][0m update#setState disabled
+[90m[main 2026-12-01T21:39:45.401Z][0m update#ctor - updates are disabled by the environment
+Via 'product.json#extensionEnabledApiProposals' extension 'ms-vscode.remote-repositories' wants API proposal 'timeline' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+Via 'product.json#extensionEnabledApiProposals' extension 'github.vscode-pull-request-github' wants API proposal 'agentsWindowActivation' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+Via 'product.json#extensionEnabledApiProposals' extension 'github.remotehub' wants API proposal 'timeline' but that proposal DOES NOT EXIST. Likely, the proposal has been finalized (check 'vscode.d.ts') or was abandoned.
+[ChatModelSelection] event=no-model-at-toolbar-build surface="workbench" sessionKey=undefined conversationKey=undefined modelTarget=undefined storageKey="chat.currentLanguageModel.panel" widgetViewKind="view"
+Started local extension host with pid 61408.
+Started initializing default profile extensions in extensions installation folder. file:///Users/pedro/Development/MSX/MSXDEVStudio/extensions/vscode/.work/integration/extensions
+Failed to create default profile extensions manifest in extensions installation folder. file:///Users/pedro/Development/MSX/MSXDEVStudio/extensions/vscode/.work/integration/extensions Unable to create file 'vscode-userdata:/Users/pedro/Development/MSX/MSXDEVStudio/extensions/vscode/.work/integration/extensions/extensions.json' that already exists when overwrite flag is not set
+Completed initializing default profile extensions in extensions installation folder. file:///Users/pedro/Development/MSX/MSXDEVStudio/extensions/vscode/.work/integration/extensions
+Loading development extension at /Users/pedro/Development/MSX/MSXDEVStudio/extensions/vscode
+[AccountPolicyGate] apply: state=inactive, reason=undefined, isRestricted=false
+[ChatModelSelection] event=no-model-at-toolbar-build surface="workbench" sessionKey="agent-host-copilotcli" conversationKey="agent-host-copilotcli:/untitled-fb00b574-19ca-42f9-ab46-0272c2947b0c" modelTarget="agent-host-copilotcli" storageKey="chat.currentLanguageModel.panel.agent-host-copilotcli" widgetViewKind="view"
+[ChatModelSelection] event=no-model-at-toolbar-build surface="workbench" sessionKey="agent-host-copilotcli" conversationKey="agent-host-copilotcli:/untitled-fb00b574-19ca-42f9-ab46-0272c2947b0c" modelTarget="agent-host-copilotcli" storageKey="chat.currentLanguageModel.panel.agent-host-copilotcli" widgetViewKind="view"
+
+[ChatModelSelection] event=no-model-at-toolbar-build surface="workbench" sessionKey="agent-host-copilotcli" conversationKey="agent-host-copilotcli:/untitled-fb00b574-19ca-42f9-ab46-0272c2947b0c" modelTarget="agent-host-copilotcli" storageKey="chat.currentLanguageModel.panel.agent-host-copilotcli" widgetViewKind="view"
+[ChatModelSelection] event=no-model-at-toolbar-build surface="workbench" sessionKey="agent-host-copilotcli" conversationKey="agent-host-copilotcli:/untitled-fb00b574-19ca-42f9-ab46-0272c2947b0c" modelTarget="agent-host-copilotcli" storageKey="chat.currentLanguageModel.panel.agent-host-copilotcli" widgetViewKind="view"
+(Use `Code Helper (Plugin) --trace-deprecation ...` to show where the warning was created)
+  M1-B document coordination
+Settings Sync: Account status changed from uninitialized to unavailable
+[ChatModelSelection] event=no-model-at-toolbar-build surface="workbench" sessionKey="agent-host-copilotcli" conversationKey="agent-host-copilotcli:/untitled-fb00b574-19ca-42f9-ab46-0272c2947b0c" modelTarget="agent-host-copilotcli" storageKey="chat.currentLanguageModel.panel.agent-host-copilotcli" widgetViewKind="view"
+    ✔ both webviews load and render from the TextDocuments (the map from its tileset) (151ms)
+    ✔ a tileset gesture is one edit, and the dependent map view sees the new tile
+    ✔ VS Code undo reverts the whole gesture, redo restores it, and both views follow
+    ✔ refuses an operation based on a stale version, and drops a malformed message
+    ✔ a map pixel fork changes map and tileset in one WorkspaceEdit
+    ✔ reverting only the tileset half leaves a dangling cell that the map view reports
+    ✔ edit-in-place from the map changes only the tileset, and every cell showing the tile
+    ✔ a second view of the same tileset (split) converges with the first (102ms)
+[ChatModelSelection] event=no-model-at-toolbar-build surface="workbench" sessionKey="agent-host-copilotcli" conversationKey="agent-host-copilotcli:/untitled-fb00b574-19ca-42f9-ab46-0272c2947b0c" modelTarget="agent-host-copilotcli" storageKey="chat.currentLanguageModel.panel.agent-host-copilotcli" widgetViewKind="view"
+    ✔ a text edit that breaks the JSON reaches the views, and an operation on it is refused
+    ✔ save writes canonical text that matches the file on disk
+    ✔ an external change to a clean document reloads it and every view (102ms)
+(Use `Code Helper --trace-deprecation ...` to show where the warning was created)
+
+    ✔ an external change to a dirty document does not overwrite the unsaved edit (2016ms)
+    ✔ close and reopen shows what was saved (78ms)
+  M1-C build and diagnostics (native toolchain)
+[ChatModelSelection] event=no-model-at-toolbar-build surface="workbench" sessionKey="agent-host-copilotcli" conversationKey="agent-host-copilotcli:/untitled-fb00b574-19ca-42f9-ab46-0272c2947b0c" modelTarget="agent-host-copilotcli" storageKey="chat.currentLanguageModel.panel.agent-host-copilotcli" widgetViewKind="view"
+    ✔ the toolchain check executes every required tool
+[AccountPolicyGate] apply: state=inactive, reason=undefined, isRestricted=false
+    ✔ a human build saves unsaved project files first and produces a ROM (4376ms)
+    ✔ an agent build with unsaved files is blocked, and the person’s edit is untouched
+    ✔ a refused export fails the build and is a diagnostic on the resource (4517ms)
+    ✔ a compiler error is a diagnostic at its line, and opening it lands there (935ms)
+  M1-D MCP over HTTP (protocol client)
+[ChatModelSelection] event=no-model-at-toolbar-build surface="workbench" sessionKey="agent-host-copilotcli" conversationKey="agent-host-copilotcli:/untitled-fb00b574-19ca-42f9-ab46-0272c2947b0c" modelTarget="agent-host-copilotcli" storageKey="chat.currentLanguageModel.panel.agent-host-copilotcli" widgetViewKind="view"
+    ✔ offers the desktop tool names and says which project it acts on
+    ✔ a write to a document with unsaved changes is refused, and the person's edit survives (82ms)
+[ChatModelSelection] event=no-model-at-toolbar-build surface="workbench" sessionKey="agent-host-copilotcli" conversationKey="agent-host-copilotcli:/untitled-fb00b574-19ca-42f9-ab46-0272c2947b0c" modelTarget="agent-host-copilotcli" storageKey="chat.currentLanguageModel.panel.agent-host-copilotcli" widgetViewKind="view"
+    ✔ a write based on a stale revision is refused (161ms)
+    ✔ a valid write goes through the open document: views update, nothing is left unsaved
+    ✔ build over MCP is the same controller the command uses (4194ms)
+    ✔ emulator: boot, press keys, and observe the change in screenshots and VRAM (18214ms)
+  24 passing (53s)
+[90m[main 2026-12-01T21:40:39.757Z][0m Extension host with pid 61408 exited with code: 0, signal: unknown.
+Exit code:   0

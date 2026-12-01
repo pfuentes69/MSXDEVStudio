@@ -20,6 +20,7 @@
  * write is refused with a message saying so.
  */
 
+import { createHash } from 'node:crypto'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
@@ -184,6 +185,32 @@ function siblingKeys(kind: ResourceKind, raw: unknown): Record<string, unknown> 
 /** A serialized resource with its sibling keys after the document's own, where the editors put them. */
 function withSiblingKeys(serialized: string, siblings: Record<string, unknown>): string {
   return Object.keys(siblings).length ? `${JSON.stringify({ ...JSON.parse(serialized), ...siblings }, null, 2)}\n` : serialized
+}
+
+/**
+ * A file's content revision: the first 16 hex digits of its SHA-256.
+ * `read_file`/`read_resource` return it; `write_file`/`write_resource` take it
+ * back and refuse the write when the file changed since — so an agent never
+ * overwrites an edit it did not see (another agent's, or the user's).
+ */
+export function contentRevision(text: string): string {
+  return createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 16)
+}
+
+const revisionInput = z
+  .string()
+  .optional()
+  .describe('The revision read_file/read_resource returned. When given, the write is refused if the file changed since.')
+
+/** Refuses a write based on a revision the file no longer has. */
+async function assertRevision(deps: McpDeps, path: string, revision: string | undefined): Promise<void> {
+  if (revision === undefined) return
+  const current = (await deps.exists(path)) ? contentRevision(await deps.readFile(path)) : 'absent'
+  if (current !== revision) {
+    throw new Error(
+      `${path} changed since revision ${revision} (it is now ${current}). Read it again, reapply your change, and write with the new revision.`
+    )
+  }
 }
 
 /** Refuses when an editor holds unsaved changes to `path`. */
@@ -353,14 +380,16 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
     'read_file',
     {
       title: 'Read file',
-      description: 'A text file in the project, as it is on disk.',
+      description:
+        'A text file in the project, as it is on disk. A second text block gives its revision, which write_file accepts to refuse a stale write.',
       inputSchema: { path: z.string() },
       annotations: { readOnlyHint: true }
     },
     ({ path }) =>
       guarded(async () => {
         requireProject()
-        return text(await deps.readFile(projectPath(path)))
+        const content = await deps.readFile(projectPath(path))
+        return { content: [{ type: 'text', text: content }, { type: 'text', text: `revision: ${contentRevision(content)}` }] }
       })
   )
 
@@ -370,14 +399,16 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
       title: 'Write file',
       description:
         'Writes a text file in the project — C source, a header, a README. An editor showing it reloads. Refused when it is open with unsaved changes. ' +
-        'For a resource (*.tiles.json, *.map.json…) use write_resource, which validates it.',
-      inputSchema: { path: z.string(), content: z.string() }
+        'For a resource (*.tiles.json, *.map.json…) use write_resource, which validates it. ' +
+        'Pass the revision read_file returned to have the write refused if the file changed since.',
+      inputSchema: { path: z.string(), content: z.string(), revision: revisionInput }
     },
-    ({ path, content }) =>
+    ({ path, content, revision }) =>
       guarded(async () => {
         requireProject()
         const target = projectPath(path)
         await assertNotDirty(deps, target)
+        await assertRevision(deps, target, revision)
         await deps.writeFile(target, content)
         return text(`Wrote ${target} (${content.length} characters).`)
       })
@@ -394,7 +425,7 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
         'a map\'s entries for the meta-tiles it places — refreshed from them), its kind, and what its export would refuse, ' +
         'checked against the other files it uses, exactly as export_resources checks it. ' +
         'The keys the IDE keeps beside a document — a map\'s tilesetReorderSeen, a tileset\'s reorderLog — come back as the file has them; ' +
-        'pass them back to write_resource unchanged.',
+        'pass them back to write_resource unchanged. `revision` identifies the file\'s content; pass it to write_resource to refuse a stale write.',
       inputSchema: { path: z.string().describe('e.g. res/level.map.json') },
       annotations: { readOnlyHint: true }
     },
@@ -404,7 +435,7 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
         const target = projectPath(path)
         const raw = await deps.readFile(target)
         const { resource, problems } = deps.inspectResource(target, raw)
-        return text({ kind: resource.kind, problems, doc: JSON.parse(withSiblingKeys(serializeResource(resource), siblingKeys(resource.kind, JSON.parse(raw)))) })
+        return text({ kind: resource.kind, revision: contentRevision(raw), problems, doc: JSON.parse(withSiblingKeys(serializeResource(resource), siblingKeys(resource.kind, JSON.parse(raw)))) })
       })
   )
 
@@ -419,19 +450,22 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
         'and a new file with no "export" key gets the export block create_resource would give it — send "export": null for none. ' +
         'A map\'s tilesetReorderSeen and a tileset\'s reorderLog are kept: yours when the doc has one, the file\'s otherwise. ' +
         'If you rebuild a map\'s grid from scratch in the tileset\'s current numbering, send tilesetReorderSeen set to the last reorderLog entry\'s at (or 0 when the log is empty), or the file\'s older stamp is kept and newer renumberings are replayed over your grid. ' +
-        'An open editor reloads it. Refused when it is open with unsaved changes. Read it first with read_resource and change what you need.',
+        'An open editor reloads it. Refused when it is open with unsaved changes, or when `revision` is given and the file changed since. ' +
+        'Read it first with read_resource and change what you need.',
       inputSchema: {
         path: z.string().describe('e.g. res/level.map.json'),
-        doc: z.record(z.string(), z.unknown()).describe('The resource JSON')
+        doc: z.record(z.string(), z.unknown()).describe('The resource JSON'),
+        revision: revisionInput
       }
     },
-    ({ path, doc }) =>
+    ({ path, doc, revision }) =>
       guarded(async () => {
         requireProject()
         const target = projectPath(path)
         const kind = resourceKindOf(target)
         if (!kind) throw new Error(`${target} is not a resource name — it must end in one of ${Object.values(RESOURCE_SUFFIXES).join(', ')}`)
         await assertNotDirty(deps, target)
+        await assertRevision(deps, target, revision)
         const incoming = parseResource(target, JSON.stringify(doc))
         const existing = await deps.exists(target)
         // What every other way of making a resource does (`create_resource`, the
@@ -455,7 +489,7 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
         const refreshed = deps.inspectResource(target, withSiblingKeys(serializeResource(incoming), siblings)).resource
         const content = withSiblingKeys(serializeResource(refreshed), siblings)
         await deps.writeFile(target, content)
-        return text({ wrote: target, kind, problems: deps.inspectResource(target, content).problems })
+        return text({ wrote: target, kind, revision: contentRevision(content), problems: deps.inspectResource(target, content).problems })
       })
   )
 

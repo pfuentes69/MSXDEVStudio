@@ -1,0 +1,466 @@
+/**
+ * M1 integration tests, run inside a real VS Code (Extension Development Host)
+ * against a fresh copy of demo_msx1 and the native toolchain.
+ *
+ * Views are driven through `DocumentCoordinator.receive` — the same entry
+ * point the webviews post to — after the real webviews have loaded and asked
+ * for their first snapshot. Undo, redo, save, revert, external file changes,
+ * split views, diagnostics and the MCP server are VS Code's and the
+ * extension's own, not stubs.
+ */
+import * as assert from 'node:assert/strict'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import * as vscode from 'vscode'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
+import type { MapDoc } from '../../../../src/shared/msx/map'
+import type { TilesDoc } from '../../../../src/shared/msx/tile'
+import { tilePixels } from '../../../../src/shared/msx/tile'
+import { isCanonical, revisionOf } from '../../src/core/documents'
+import type { Operation } from '../../src/core/operations'
+import type { ViewSnapshot } from '../../src/core/protocol'
+import type { ExtensionApi } from '../../src/extension'
+import type { View } from '../../src/host/coordinator'
+
+const WS = process.env.MSXDEVSTUDIO_TEST_WORKSPACE ?? ''
+const EVIDENCE = join(process.env.MSXDEVSTUDIO_EVIDENCE ?? join(WS, '..', 'evidence'), 'integration')
+const TILES = vscode.Uri.file(join(WS, 'res/tiles.tiles.json'))
+const MAP = vscode.Uri.file(join(WS, 'res/level.map.json'))
+const evidence: Record<string, unknown> = {}
+
+let api: ExtensionApi
+const snapshots = new Map<number, ViewSnapshot>()
+let opId = 1000
+
+function record(key: string, value: unknown): void {
+  evidence[key] = value
+  mkdirSync(EVIDENCE, { recursive: true })
+  writeFileSync(join(EVIDENCE, 'integration-evidence.json'), JSON.stringify(evidence, null, 2))
+}
+
+async function until<T>(probe: () => T | Promise<T>, what: string, timeout = 30000): Promise<NonNullable<T>> {
+  const start = Date.now()
+  for (;;) {
+    const value = await probe()
+    if (value) return value as NonNullable<T>
+    if (Date.now() - start > timeout) throw new Error(`Timed out waiting for ${what}`)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+}
+
+const doc = (uri: vscode.Uri): vscode.TextDocument => {
+  const found = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString())
+  if (!found) throw new Error(`${uri.fsPath} is not open`)
+  return found
+}
+const viewsOf = (uri: vscode.Uri): View[] => api.coordinator.listViews().filter((view) => view.document.uri.toString() === uri.toString())
+const disk = (uri: vscode.Uri): string => readFileSync(uri.fsPath, 'utf-8')
+
+async function snapshotOf(view: View): Promise<ViewSnapshot> {
+  await api.coordinator.idle()
+  return until(() => snapshots.get(view.id), `a snapshot for view ${view.id}`)
+}
+
+/** Sends an operation exactly as a webview would: based on the versions it rendered. */
+async function send(view: View, op: Operation, base?: Record<string, number>): Promise<{ ok: boolean; message?: string }> {
+  const snap = await snapshotOf(view)
+  const rendered = base ?? { [snap.self.uri]: snap.self.version, ...(snap.kind === 'map' && snap.tileset ? { [snap.tileset.uri]: snap.tileset.version } : {}) }
+  const outcome = (await api.coordinator.receive(view.id, { type: 'op', opId: opId++, base: rendered, op })) as { ok: boolean; message?: string }
+  await api.coordinator.idle()
+  return outcome
+}
+
+async function focus(uri: vscode.Uri, viewType: string, column = vscode.ViewColumn.Two): Promise<void> {
+  await vscode.commands.executeCommand('vscode.openWith', uri, viewType, { viewColumn: column, preserveFocus: false })
+  // `undo` acts on the *active* editor: wait until VS Code says it is this one.
+  await until(() => {
+    const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input
+    return input instanceof vscode.TabInputCustom && input.uri.toString() === uri.toString() && input.viewType === viewType
+  }, `${viewType} to become the active editor`)
+}
+
+async function revert(uri: vscode.Uri, viewType: string, column: vscode.ViewColumn): Promise<void> {
+  if (!doc(uri).isDirty) return
+  await focus(uri, viewType, column)
+  await vscode.commands.executeCommand('workbench.action.files.revert')
+  await until(() => !doc(uri).isDirty, `revert of ${uri.fsPath}`)
+  await api.coordinator.idle()
+}
+
+const tilesOf = (snap: ViewSnapshot): TilesDoc => (snap.kind === 'tiles' ? snap.self.doc! : snap.tileset!.doc!)
+const mapOf = (snap: ViewSnapshot): MapDoc => (snap.kind === 'map' ? snap.self.doc! : (null as never))
+
+/** A tile the level map uses in several cells, and one such cell. */
+function sharedTile(map: MapDoc): { tile: number; x: number; y: number; uses: number } {
+  const data = map.layers[0].data
+  const counts = new Map<number, number>()
+  for (const value of data) counts.set(value, (counts.get(value) ?? 0) + 1)
+  const [tile, uses] = [...counts.entries()].filter(([value]) => value !== 0).sort((a, b) => b[1] - a[1])[0]
+  const index = data.indexOf(tile)
+  return { tile, uses, x: index % map.width, y: Math.floor(index / map.width) }
+}
+
+export function defineTests(): void {
+  before(async () => {
+    const extension = vscode.extensions.getExtension<ExtensionApi>('msxdevstudio-local.msxdevstudio-vscode')
+    assert.ok(extension, 'the extension under development is installed in the host')
+    api = await extension.activate()
+    api.coordinator.onDidPost(({ view, message }) => {
+      if (message.type === 'snapshot') snapshots.set(view.id, message.snapshot)
+    })
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+  })
+
+  describe('M1-B document coordination', () => {
+    let mapView: View
+    let tilesView: View
+    let original: string
+
+    before(async () => {
+      await vscode.commands.executeCommand('vscode.openWith', MAP, 'msxdevstudio.map', vscode.ViewColumn.One)
+      await vscode.commands.executeCommand('vscode.openWith', TILES, 'msxdevstudio.tileset', vscode.ViewColumn.Two)
+      mapView = await until(() => viewsOf(MAP)[0], 'the map view')
+      tilesView = await until(() => viewsOf(TILES)[0], 'the tileset view')
+      original = doc(TILES).getText()
+    })
+
+    it('both webviews load and render from the TextDocuments (the map from its tileset)', async () => {
+      // A snapshot is only sent after the webview's script ran and posted `ready`.
+      const map = await until(() => snapshots.get(mapView.id), 'the map webview to load')
+      const tiles = await until(() => snapshots.get(tilesView.id), 'the tileset webview to load')
+      assert.equal(map.kind, 'map')
+      assert.equal(map.kind === 'map' && map.tileset?.uri, TILES.toString())
+      assert.equal(tiles.self.version, doc(TILES).version)
+      record('B.load', { project: api.projects.current?.root, mapView: map.self.label, tileset: map.kind === 'map' ? map.tileset?.label : null })
+    })
+
+    it('a tileset gesture is one edit, and the dependent map view sees the new tile', async () => {
+      const { tile } = sharedTile(mapOf(await snapshotOf(mapView)))
+      const before = { version: doc(TILES).version, pixels: tilePixels(tilesOf(await snapshotOf(mapView)), tile) }
+      const color = before.pixels[0] === 6 ? 9 : 6
+      const outcome = await send(tilesView, { type: 'tiles.paint', tile, points: [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 2, y: 0 }, { x: 3, y: 1 }], color, role: 'fg' })
+      assert.ok(outcome.ok, outcome.message)
+      assert.equal(doc(TILES).version, before.version + 1, 'one gesture → one document change')
+      assert.ok(doc(TILES).isDirty)
+      const map = await snapshotOf(mapView)
+      assert.equal(map.kind === 'map' && map.tileset?.version, doc(TILES).version, 'the map view re-rendered from the new tileset version')
+      assert.notDeepEqual([...tilePixels(tilesOf(map), tile)], [...before.pixels])
+      record('B.crossViewEdit', { tile, tilesVersion: [before.version, doc(TILES).version], mapViewSawVersion: map.kind === 'map' ? map.tileset?.version : null })
+    })
+
+    it('VS Code undo reverts the whole gesture, redo restores it, and both views follow', async () => {
+      const edited = doc(TILES).getText()
+      await focus(TILES, 'msxdevstudio.tileset')
+      await vscode.commands.executeCommand('undo')
+      await until(() => doc(TILES).getText() === original, 'undo')
+      assert.equal(doc(TILES).isDirty, false, 'undoing to the saved text makes it clean again')
+      const afterUndo = await snapshotOf(mapView)
+      assert.equal(afterUndo.kind === 'map' && afterUndo.tileset?.revision, revisionOf(original))
+      await vscode.commands.executeCommand('redo')
+      await until(() => doc(TILES).getText() === edited, 'redo')
+      assert.equal((await snapshotOf(tilesView)).self.revision, revisionOf(edited))
+      await vscode.commands.executeCommand('undo')
+      await until(() => doc(TILES).getText() === original, 'undo again')
+      record('B.undoRedo', { undoneTo: revisionOf(original), redoneTo: revisionOf(edited) })
+    })
+
+    it("refuses an operation based on a stale version, and drops a malformed message", async () => {
+      const text = doc(TILES).getText()
+      const stale = await send(tilesView, { type: 'tiles.paint', tile: 1, points: [{ x: 0, y: 0 }], color: 3, role: 'fg' }, { [TILES.toString()]: doc(TILES).version - 1 })
+      assert.equal(stale.ok, false)
+      assert.match(stale.message ?? '', /Stale view/)
+      const dropped = await api.coordinator.receive(tilesView.id, { type: 'op', opId: 1, base: {}, op: { type: 'tiles.paint', tile: 999, points: [], color: 99, role: 'x' } })
+      assert.equal(dropped, undefined)
+      assert.equal(doc(TILES).getText(), text)
+      record('B.staleAndInvalid', { stale: stale.message, invalid: 'dropped by validation' })
+    })
+
+    it('a map pixel fork changes map and tileset in one WorkspaceEdit', async () => {
+      const mapBefore = mapOf(await snapshotOf(mapView))
+      const tilesBefore = tilesOf(await snapshotOf(mapView))
+      const cell = sharedTile(mapBefore)
+      const versions = { map: doc(MAP).version, tiles: doc(TILES).version }
+      const color = tilePixels(tilesBefore, cell.tile)[0] === 13 ? 12 : 13
+      const outcome = await send(mapView, { type: 'map.paintPixels', layer: 0, points: [{ x: cell.x * 8 + 1, y: cell.y * 8 + 1 }], color, role: 'fg', write: 'fork' })
+      assert.ok(outcome.ok, outcome.message)
+      assert.equal(doc(MAP).version, versions.map + 1)
+      assert.equal(doc(TILES).version, versions.tiles + 1)
+      assert.ok(doc(MAP).isDirty && doc(TILES).isDirty)
+      const after = await snapshotOf(mapView)
+      const newIndex = mapOf(after).layers[0].data[cell.y * mapBefore.width + cell.x]
+      assert.equal(newIndex, tilesBefore.count, 'the cell points at the appended tile')
+      assert.equal(tilesOf(after).count, tilesBefore.count + 1)
+      assert.equal(mapOf(after).layers[0].data.filter((v, i) => v !== mapBefore.layers[0].data[i]).length, 1, 'only that cell moved')
+      // The tileset view (a different webview) shows the appended tile too.
+      assert.equal(tilesOf(await snapshotOf(tilesView)).count, tilesBefore.count + 1)
+      record('B.fork', { cell, newIndex, note: outcome.message, versions: { before: versions, after: { map: doc(MAP).version, tiles: doc(TILES).version } } })
+    })
+
+    it('reverting only the tileset half leaves a dangling cell that the map view reports', async () => {
+      const count = tilesOf(await snapshotOf(mapView)).count
+      await revert(TILES, 'msxdevstudio.tileset', vscode.ViewColumn.Two)
+      const after = await snapshotOf(mapView)
+      const dangling = mapOf(after).layers[0].data.filter((value) => value >= tilesOf(after).count).length
+      assert.equal(tilesOf(after).count, count - 1)
+      assert.equal(dangling, 1, 'the map still names the removed tile; the view flags it')
+      await revert(MAP, 'msxdevstudio.map', vscode.ViewColumn.One)
+      assert.equal(doc(MAP).getText(), disk(MAP))
+      record('B.splitUndoDetected', { dangling })
+    })
+
+    it('edit-in-place from the map changes only the tileset, and every cell showing the tile', async () => {
+      const map = mapOf(await snapshotOf(mapView))
+      const cell = sharedTile(map)
+      const outcome = await send(mapView, { type: 'map.paintPixels', layer: 0, points: [{ x: cell.x * 8, y: cell.y * 8 + 7 }], color: 15, role: 'fg', write: 'edit' })
+      assert.ok(outcome.ok, outcome.message)
+      assert.equal(doc(MAP).isDirty, false, 'the map text is untouched')
+      assert.ok(doc(TILES).isDirty)
+      await revert(TILES, 'msxdevstudio.tileset', vscode.ViewColumn.Two)
+      record('B.editInPlace', { tile: cell.tile, cellsShowingIt: cell.uses })
+    })
+
+    it('a second view of the same tileset (split) converges with the first', async () => {
+      await vscode.commands.executeCommand('vscode.openWith', TILES, 'msxdevstudio.tileset', vscode.ViewColumn.Three)
+      const second = await until(() => viewsOf(TILES).find((view) => view.id !== tilesView.id), 'a second tileset view')
+      await until(() => snapshots.get(second.id), 'the second view to load')
+      const outcome = await send(second, { type: 'tiles.paint', tile: 2, points: [{ x: 4, y: 4 }], color: 8, role: 'fg' })
+      assert.ok(outcome.ok, outcome.message)
+      const [a, b] = [await snapshotOf(tilesView), await snapshotOf(second)]
+      assert.equal(a.self.version, doc(TILES).version)
+      assert.equal(a.self.revision, b.self.revision)
+      second.panel.dispose()
+      await revert(TILES, 'msxdevstudio.tileset', vscode.ViewColumn.Two)
+      record('B.splitView', { views: 2, convergedAt: a.self.version })
+    })
+
+    it('a text edit that breaks the JSON reaches the views, and an operation on it is refused', async () => {
+      const edit = new vscode.WorkspaceEdit()
+      edit.insert(TILES, new vscode.Position(0, 0), 'garbage')
+      assert.ok(await vscode.workspace.applyEdit(edit))
+      const broken = await snapshotOf(tilesView)
+      assert.equal(broken.self.doc, null)
+      assert.match(broken.self.error ?? '', /Invalid JSON/)
+      const outcome = await send(tilesView, { type: 'tiles.paint', tile: 1, points: [{ x: 0, y: 0 }], color: 3, role: 'fg' })
+      assert.equal(outcome.ok, false)
+      await revert(TILES, 'msxdevstudio.tileset', vscode.ViewColumn.Two)
+      assert.ok((await snapshotOf(tilesView)).self.doc)
+      record('B.invalidJson', { error: broken.self.error, opRefused: outcome.message })
+    })
+
+    it('save writes canonical text that matches the file on disk', async () => {
+      const outcome = await send(tilesView, { type: 'tiles.paint', tile: 5, points: [{ x: 7, y: 7 }], color: 4, role: 'fg' })
+      assert.ok(outcome.ok, outcome.message)
+      assert.ok(await doc(TILES).save())
+      assert.equal(doc(TILES).isDirty, false)
+      assert.equal(disk(TILES), doc(TILES).getText())
+      assert.ok(isCanonical('res/tiles.tiles.json', disk(TILES)))
+      assert.equal((await snapshotOf(tilesView)).self.dirty, false)
+      record('B.save', { revision: revisionOf(disk(TILES)) })
+    })
+
+    it('an external change to a clean document reloads it and every view', async () => {
+      const changed = disk(TILES).replace('"count": ', '"count":  ').replace('"count":  ', '"count": ') + ' '
+      writeFileSync(TILES.fsPath, changed)
+      await until(() => doc(TILES).getText() === changed, 'VS Code to reload the changed file')
+      assert.equal((await snapshotOf(mapView)).kind === 'map' && ((await snapshotOf(mapView)) as Extract<ViewSnapshot, { kind: 'map' }>).tileset?.revision, revisionOf(changed))
+      record('B.externalClean', { reloadedRevision: revisionOf(changed) })
+    })
+
+    it('an external change to a dirty document does not overwrite the unsaved edit', async () => {
+      const outcome = await send(tilesView, { type: 'tiles.paint', tile: 4, points: [{ x: 0, y: 0 }], color: 2, role: 'bg' })
+      assert.ok(outcome.ok, outcome.message)
+      const unsaved = doc(TILES).getText()
+      const external = disk(TILES).trimEnd() + '\n\n'
+      writeFileSync(TILES.fsPath, external)
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+      assert.equal(doc(TILES).getText(), unsaved, 'the person’s unsaved text is kept')
+      assert.ok(doc(TILES).isDirty)
+      assert.equal(disk(TILES), external, 'and nothing was written over the external change')
+      await revert(TILES, 'msxdevstudio.tileset', vscode.ViewColumn.Two)
+      assert.equal(doc(TILES).getText(), external)
+      record('B.externalDirty', { kept: 'unsaved text kept; revert loads the external change' })
+    })
+
+    it('close and reopen shows what was saved', async () => {
+      const saved = disk(TILES)
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+      await until(() => viewsOf(TILES).length === 0, 'the views to close')
+      await vscode.commands.executeCommand('vscode.openWith', TILES, 'msxdevstudio.tileset', vscode.ViewColumn.One)
+      const reopened = await until(() => viewsOf(TILES)[0], 'the reopened view')
+      assert.equal((await snapshotOf(reopened)).self.revision, revisionOf(saved))
+      record('B.closeReopen', { revision: revisionOf(saved) })
+    })
+  })
+
+  describe('M1-C build and diagnostics (native toolchain)', () => {
+    it('the toolchain check executes every required tool', async () => {
+      const result = await api.toolchain.check()
+      record('C.toolchain', result)
+      for (const check of result.checks) assert.ok(check.ok, `${check.tool}: ${check.detail}`)
+    })
+
+    it('a human build saves unsaved project files first and produces a ROM', async () => {
+      await vscode.commands.executeCommand('vscode.openWith', TILES, 'msxdevstudio.tileset', vscode.ViewColumn.One)
+      const view = await until(() => viewsOf(TILES)[0], 'tileset view')
+      assert.ok((await send(view, { type: 'tiles.paint', tile: 5, points: [{ x: 6, y: 6 }], color: 7, role: 'fg' })).ok)
+      assert.ok(doc(TILES).isDirty)
+      const { outcome } = await api.builds.run('build', 'human')
+      assert.ok(outcome.ok, outcome.summary)
+      assert.equal(doc(TILES).isDirty, false, 'saved before the build read the disk')
+      assert.ok(outcome.artifacts.includes('emul/rom/demo.rom'))
+      record('C.humanBuild', outcome)
+    })
+
+    it('an agent build with unsaved files is blocked, and the person’s edit is untouched', async () => {
+      const view = viewsOf(TILES)[0]
+      assert.ok((await send(view, { type: 'tiles.paint', tile: 5, points: [{ x: 5, y: 5 }], color: 7, role: 'fg' })).ok)
+      const text = doc(TILES).getText()
+      const { outcome } = await api.builds.run('build', 'agent')
+      assert.equal(outcome.status, 'blocked')
+      assert.equal(doc(TILES).getText(), text)
+      assert.ok(doc(TILES).isDirty)
+      await revert(TILES, 'msxdevstudio.tileset', vscode.ViewColumn.One)
+      record('C.agentBlocked', outcome)
+    })
+
+    it('a refused export fails the build and is a diagnostic on the resource', async () => {
+      const saved = disk(TILES)
+      const broken = JSON.parse(saved)
+      broken.animations[0].path = 'res/missing.anim-tiles.json'
+      writeFileSync(TILES.fsPath, `${JSON.stringify(broken, null, 2)}\n`)
+      await until(() => doc(TILES).getText() === disk(TILES), 'reload')
+      const { outcome, finished } = await api.builds.run('build', 'human')
+      assert.equal(outcome.ok, false)
+      assert.equal(outcome.stages.export, 'failed')
+      assert.equal(outcome.stages.compile, 'ok', 'MSXgl compiled the stale header')
+      const diagnostics = vscode.languages.getDiagnostics(TILES)
+      assert.ok(diagnostics.some((d) => d.severity === vscode.DiagnosticSeverity.Error && /missing/.test(d.message)))
+      writeFileSync(TILES.fsPath, saved)
+      await until(() => doc(TILES).getText() === saved, 'reload')
+      record('C.exportFailure', { outcome, problems: finished?.problems })
+    })
+
+    it('a compiler error is a diagnostic at its line, and opening it lands there', async () => {
+      const source = vscode.Uri.file(join(WS, 'player.c'))
+      const saved = disk(source)
+      const lines = saved.split('\n')
+      const at = lines.findIndex((line) => /^(static )?void /.test(line)) + 1
+      lines.splice(at, 0, '  this_is_not_declared = 1;')
+      writeFileSync(source.fsPath, lines.join('\n'))
+      const { outcome } = await api.builds.run('build', 'human')
+      assert.equal(outcome.stages.compile, 'failed')
+      const diagnostic = vscode.languages.getDiagnostics(source).find((d) => /this_is_not_declared/.test(d.message))
+      assert.ok(diagnostic, 'a diagnostic on player.c')
+      assert.equal(diagnostic.range.start.line, at, 'zero-based line of the inserted statement')
+      const editor = await vscode.window.showTextDocument(source, { selection: diagnostic.range })
+      assert.match(editor.document.lineAt(editor.selection.active.line).text, /this_is_not_declared/)
+      writeFileSync(source.fsPath, saved)
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+      record('C.compilerError', { line: at + 1, message: diagnostic.message, outcome })
+    })
+  })
+
+  describe('M1-D MCP over HTTP (protocol client)', () => {
+    let client: Client
+    const call = async (name: string, args: Record<string, unknown> = {}): Promise<CallToolResult> => (await client.callTool({ name, arguments: args })) as CallToolResult
+    const textOf = (result: CallToolResult): string => result.content.map((part) => ('text' in part ? part.text : '')).join('\n')
+
+    before(async () => {
+      const status = await api.mcp.start(0)
+      assert.ok(status.running && status.url, status.error ?? 'MCP did not start')
+      client = new Client({ name: 'm1-integration', version: '1' })
+      await client.connect(new StreamableHTTPClientTransport(new URL(status.url)))
+    })
+    after(async () => {
+      await client?.close()
+      await api.mcp.stop()
+    })
+
+    it('offers the desktop tool names and says which project it acts on', async () => {
+      const tools = (await client.listTools()).tools.map((tool) => tool.name)
+      for (const name of ['project_info', 'read_resource', 'write_resource', 'build', 'get_problems', 'emulator_start', 'emulator_keys', 'emulator_screenshot', 'emulator_peek', 'emulator_stop']) assert.ok(tools.includes(name), name)
+      const info = JSON.parse(textOf(await call('project_info')))
+      assert.equal(info.root, WS)
+      record('D.tools', { tools, root: info.root })
+    })
+
+    it("a write to a document with unsaved changes is refused, and the person's edit survives", async () => {
+      await vscode.commands.executeCommand('vscode.openWith', TILES, 'msxdevstudio.tileset', vscode.ViewColumn.One)
+      const view = await until(() => viewsOf(TILES)[0], 'tileset view')
+      assert.ok((await send(view, { type: 'tiles.paint', tile: 3, points: [{ x: 1, y: 1 }], color: 5, role: 'fg' })).ok)
+      const unsaved = doc(TILES).getText()
+      const read = JSON.parse(textOf(await call('read_resource', { path: 'res/tiles.tiles.json' })))
+      const result = await call('write_resource', { path: 'res/tiles.tiles.json', doc: read.doc, revision: read.revision })
+      assert.equal(result.isError, true)
+      assert.match(textOf(result), /unsaved changes/)
+      assert.equal(doc(TILES).getText(), unsaved)
+      await revert(TILES, 'msxdevstudio.tileset', vscode.ViewColumn.One)
+      record('D.dirtyRefused', textOf(result))
+    })
+
+    it('a write based on a stale revision is refused', async () => {
+      const read = JSON.parse(textOf(await call('read_resource', { path: 'res/tiles.tiles.json' })))
+      writeFileSync(TILES.fsPath, disk(TILES) + '\n')
+      await until(() => doc(TILES).getText() === disk(TILES), 'reload')
+      const result = await call('write_resource', { path: 'res/tiles.tiles.json', doc: read.doc, revision: read.revision })
+      assert.equal(result.isError, true)
+      assert.match(textOf(result), /changed since revision/)
+      record('D.staleRefused', textOf(result))
+    })
+
+    it('a valid write goes through the open document: views update, nothing is left unsaved', async () => {
+      const read = JSON.parse(textOf(await call('read_resource', { path: 'res/tiles.tiles.json' })))
+      read.doc.tiles[7].pattern = [0x81, 0x42, 0x24, 0x18, 0x18, 0x24, 0x42, 0x81]
+      const result = JSON.parse(textOf(await call('write_resource', { path: 'res/tiles.tiles.json', doc: read.doc, revision: read.revision })))
+      assert.equal(doc(TILES).getText(), disk(TILES))
+      assert.equal(doc(TILES).isDirty, false)
+      assert.equal(result.revision, revisionOf(disk(TILES)))
+      const view = viewsOf(TILES)[0]
+      assert.equal((await snapshotOf(view)).self.revision, result.revision)
+      assert.deepEqual(tilesOf(await snapshotOf(view)).tiles[7].pattern, [0x81, 0x42, 0x24, 0x18, 0x18, 0x24, 0x42, 0x81])
+      record('D.writeThroughDocument', { revision: result.revision, problems: result.problems })
+    })
+
+    it('build over MCP is the same controller the command uses', async () => {
+      const before = api.builds.lastOutcome?.buildId ?? 0
+      const result = await call('build', { command: 'build' })
+      assert.ok(!result.isError, textOf(result))
+      assert.match(textOf(result), /^Build succeeded\./)
+      assert.equal(api.builds.lastOutcome?.buildId, before + 1)
+      record('D.build', textOf(result).split('\n').slice(0, 4))
+    })
+
+    it('emulator: boot, press keys, and observe the change in screenshots and VRAM', async function () {
+      this.timeout(120000)
+      const start = await call('emulator_start')
+      assert.ok(!start.isError, textOf(start))
+      await new Promise((resolve) => setTimeout(resolve, 12000))
+      const shot = async (name: string): Promise<string> => {
+        const result = await call('emulator_screenshot')
+        const image = result.content[0] as { type: string; data: string }
+        assert.equal(image.type, 'image')
+        writeFileSync(join(EVIDENCE, name), Buffer.from(image.data, 'base64'))
+        return image.data
+      }
+      // SCREEN 2 sprite attribute table: Y, X, pattern, colour per sprite.
+      const sat = async (): Promise<string> => textOf(await call('emulator_peek', { space: 'vram', address: 0x1b00, length: 16 }))
+      const title = await shot('emu-1-title.png')
+      assert.ok(!(await call('emulator_keys', { keys: ['SPACE'], ms: 300 })).isError)
+      await new Promise((resolve) => setTimeout(resolve, 3000))
+      const game = await shot('emu-2-game.png')
+      assert.notEqual(game, title, 'SPACE left the title screen')
+      const satBefore = await sat()
+      assert.ok(!(await call('emulator_keys', { keys: ['RIGHT'], ms: 1500 })).isError)
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      const satAfter = await sat()
+      const moved = await shot('emu-3-moved-right.png')
+      const xOf = (dump: string): number => parseInt(dump.split(':')[1].trim().split(' ')[1], 16)
+      record('D.emulator', { status: JSON.parse(textOf(start)), satBefore, satAfter, xBefore: xOf(satBefore), xAfter: xOf(satAfter) })
+      assert.ok(xOf(satAfter) > xOf(satBefore), `sprite 0 X moved right: ${xOf(satBefore)} → ${xOf(satAfter)}`)
+      assert.notEqual(moved, game)
+      assert.ok(!(await call('emulator_stop')).isError)
+    })
+  })
+}

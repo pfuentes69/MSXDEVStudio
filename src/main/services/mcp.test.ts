@@ -11,7 +11,7 @@ import type { BuildFinished, BuildProblem, ConversionResult, OpenProject } from 
 import { normalizeMap } from '../../shared/msx/map'
 import { defaultExport, parseResource, serializeResource } from '../../shared/msx/resource'
 import { defaultProject } from '../../shared/msxproj'
-import { buildReport, createMcpServer, projectPath, type McpDeps, type TabInfo } from './mcp'
+import { buildReport, contentRevision, createMcpServer, projectPath, type McpDeps, type TabInfo } from './mcp'
 import { conversionProblems, inspectResource } from './resources'
 
 let files: Record<string, string>
@@ -317,5 +317,35 @@ describe('the build report', () => {
     // The command reaches the report: a clean claims nothing about what was built.
     result = succeeded(exportFailures('res/a.tiles.json'))
     expect(firstLine(textOf(await call('build', { command: 'clean' })))).toBe('Build succeeded, but 1 resource export failed.')
+  })
+})
+
+describe('revision-checked writes', () => {
+  it('read_resource and read_file report the revision of the text on disk', async () => {
+    const revision = contentRevision(files['res/level.map.json'])
+    expect(JSON.parse(textOf(await call('read_resource', { path: 'res/level.map.json' }))).revision).toBe(revision)
+    const read = await call('read_file', { path: 'res/level.map.json' })
+    expect(read.content[0]).toMatchObject({ type: 'text', text: files['res/level.map.json'] })
+    expect(read.content[1]).toMatchObject({ type: 'text', text: `revision: ${revision}` })
+  })
+
+  it('refuses a write based on a revision the file no longer has, and leaves the file alone', async () => {
+    const stale = contentRevision(files['res/level.map.json'])
+    files['res/level.map.json'] = serializeResource({ kind: 'map', doc: normalizeMap({ tileset: 'res/other.tiles.json' }) })
+    const before = files['res/level.map.json']
+    const resource = await call('write_resource', { path: 'res/level.map.json', doc: { tileset: 'res/t.tiles.json' }, revision: stale })
+    expect(resource.isError).toBe(true)
+    expect(textOf(resource)).toContain('changed since revision')
+    const file = await call('write_file', { path: 'res/level.map.json', content: '{}', revision: stale })
+    expect(file.isError).toBe(true)
+    expect(files['res/level.map.json']).toBe(before)
+  })
+
+  it('accepts the current revision, returns the new one, and still writes without one', async () => {
+    const current = contentRevision(files['res/level.map.json'])
+    const written = JSON.parse(textOf(await call('write_resource', { path: 'res/level.map.json', doc: { tileset: 'res/t.tiles.json', width: 4 }, revision: current })))
+    expect(written.revision).toBe(contentRevision(files['res/level.map.json']))
+    expect((await call('write_file', { path: 'notes.txt', content: 'hi' })).isError).toBeFalsy()
+    expect((await call('write_file', { path: 'new.txt', content: 'x', revision: 'absent' })).isError).toBeFalsy()
   })
 })

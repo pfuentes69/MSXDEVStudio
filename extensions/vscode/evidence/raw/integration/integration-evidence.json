@@ -1,0 +1,313 @@
+{
+  "B.load": {
+    "project": "/Users/pedro/Development/MSX/MSXDEVStudio/extensions/vscode/.work/integration/demo_msx1",
+    "mapView": "res/level.map.json",
+    "tileset": "res/tiles.tiles.json"
+  },
+  "B.crossViewEdit": {
+    "tile": 35,
+    "tilesVersion": [
+      1,
+      2
+    ],
+    "mapViewSawVersion": 2
+  },
+  "B.undoRedo": {
+    "undoneTo": "425c1ec9c6300da9",
+    "redoneTo": "a371c501ab0c59dd"
+  },
+  "B.staleAndInvalid": {
+    "stale": "Stale view: tiles.tiles.json changed (version 4 → 5). Refreshed; repeat the edit.",
+    "invalid": "dropped by validation"
+  },
+  "B.fork": {
+    "cell": {
+      "tile": 35,
+      "uses": 453,
+      "x": 0,
+      "y": 0
+    },
+    "newIndex": 64,
+    "note": "appended tile 64",
+    "versions": {
+      "before": {
+        "map": 1,
+        "tiles": 5
+      },
+      "after": {
+        "map": 2,
+        "tiles": 6
+      }
+    }
+  },
+  "B.splitUndoDetected": {
+    "dangling": 1
+  },
+  "B.editInPlace": {
+    "tile": 35,
+    "cellsShowingIt": 453
+  },
+  "B.splitView": {
+    "views": 2,
+    "convergedAt": 10
+  },
+  "B.invalidJson": {
+    "error": "Invalid JSON: Unexpected token 'g', \"garbage{\n \"... is not valid JSON",
+    "opRefused": "tiles.tiles.json: Invalid JSON: Unexpected token 'g', \"garbage{\n \"... is not valid JSON"
+  },
+  "B.save": {
+    "revision": "8cd2bf1d1cf00502"
+  },
+  "B.externalClean": {
+    "reloadedRevision": "186f93d6e0145061"
+  },
+  "B.externalDirty": {
+    "kept": "unsaved text kept; revert loads the external change"
+  },
+  "B.closeReopen": {
+    "revision": "905eb29036318d8b"
+  },
+  "C.toolchain": {
+    "toolchain": {
+      "platform": "darwin",
+      "arch": "arm64",
+      "msxgl": "/Users/pedro/Development/MSX/MSXgl",
+      "node": "/opt/homebrew/bin/node",
+      "sdccBin": "/opt/homebrew/bin",
+      "sdccPath": "/opt/homebrew/Cellar/sdcc/4.6.0_1/share/sdcc/",
+      "hex2bin": "/Users/pedro/Development/MSX/MSXDEVStudio/extensions/vscode/.native/bin/MSXhex",
+      "openmsx": "/opt/homebrew/bin/openmsx",
+      "pins": {
+        "SDCCPath": "/opt/homebrew/Cellar/sdcc/4.6.0_1/share/sdcc/",
+        "Compiler": "/opt/homebrew/bin/sdcc",
+        "Assembler": "/opt/homebrew/bin/sdasz80",
+        "Linker": "/opt/homebrew/bin/sdcc",
+        "MakeLib": "/opt/homebrew/bin/sdar",
+        "Hex2Bin": "/Users/pedro/Development/MSX/MSXDEVStudio/extensions/vscode/.native/bin/MSXhex"
+      },
+      "notes": []
+    },
+    "checks": [
+      {
+        "tool": "Node.js",
+        "path": "/opt/homebrew/bin/node",
+        "ok": true,
+        "detail": "v26.12.0",
+        "affects": "every build (runs MSXgl build.js)"
+      },
+      {
+        "tool": "SDCC",
+        "path": "/opt/homebrew/bin/sdcc",
+        "ok": true,
+        "detail": "SDCC : mcs51/z80/z180/r2k/r2ka/r3ka/r4k/r5k/r6k/sm83/tlcs90/ez80/z80n/r800/ds390/pic16/pic14/TININative/ds400/hc08/s08/stm8/pdk13/pdk14/pdk15/mos6502/mos65c02/f8/f8l TD- 4.6.0 #16555 (Mac OS X ppc)",
+        "affects": "compile and link"
+      },
+      {
+        "tool": "sdasz80",
+        "path": "/opt/homebrew/bin/sdasz80",
+        "ok": true,
+        "detail": "sdas Assembler V05.50.4+NoICE+SDCCmods-WIP-R14  (Zilog Z80 / Hitachi HD64180 / ZX-Next / eZ80 / R800)",
+        "affects": "assembling crt0 and .asm modules"
+      },
+      {
+        "tool": "sdar",
+        "path": "/opt/homebrew/bin/sdar",
+        "ok": true,
+        "detail": "2.46.0",
+        "affects": "library builds (BuildLibrary)"
+      },
+      {
+        "tool": "MSXhex",
+        "path": "/Users/pedro/Development/MSX/MSXDEVStudio/extensions/vscode/.native/bin/MSXhex",
+        "ok": true,
+        "detail": "MSXhex 1.0.0",
+        "affects": "IHX → ROM/BIN packaging (every ROM build)"
+      },
+      {
+        "tool": "openMSX",
+        "path": "/opt/homebrew/bin/openmsx",
+        "ok": true,
+        "detail": "openMSX 22.0",
+        "affects": "Run and the inspectable emulator (MCP emulator_*)"
+      }
+    ],
+    "optional": [
+      {
+        "tool": "MSXimg (bundled)",
+        "path": "/Users/pedro/Development/MSX/MSXgl/tools/MSXtk/bin/MSXimg",
+        "ok": false,
+        "detail": "not an executable for this platform (exec format error)",
+        "affects": "imgRules (PNG → C via MSXimg); editor resources do not need it"
+      },
+      {
+        "tool": "msxtar (bundled)",
+        "path": "/Users/pedro/Development/MSX/MSXgl/tools/build/msxtar/msxtar",
+        "ok": false,
+        "detail": "not an executable for this platform (exec format error)",
+        "affects": "DSK images for BIN/DOS targets"
+      },
+      {
+        "tool": "MSXbin (bundled)",
+        "path": "/Users/pedro/Development/MSX/MSXgl/tools/MSXtk/bin/MSXbin",
+        "ok": false,
+        "detail": "not an executable for this platform (exec format error)",
+        "affects": "raw data → C header conversion"
+      },
+      {
+        "tool": "MSXzip (bundled)",
+        "path": "/Users/pedro/Development/MSX/MSXgl/tools/MSXtk/bin/MSXzip",
+        "ok": false,
+        "detail": "not an executable for this platform (exec format error)",
+        "affects": "MSXzip compression of raw files"
+      },
+      {
+        "tool": "Node (bundled)",
+        "path": "/Users/pedro/Development/MSX/MSXgl/tools/build/Node/node",
+        "ok": false,
+        "detail": "not an executable for this platform (exec format error)",
+        "affects": "MSXgl's own build.sh launchers in generated projects"
+      },
+      {
+        "tool": "SDCC (bundled)",
+        "path": "/Users/pedro/Development/MSX/MSXgl/tools/sdcc/bin/sdcc",
+        "ok": false,
+        "detail": "not an executable for this platform (exec format error)",
+        "affects": "replaced by the native SDCC through the overlay"
+      }
+    ]
+  },
+  "C.humanBuild": {
+    "ok": true,
+    "status": "succeeded",
+    "stages": {
+      "export": "ok",
+      "compile": "ok",
+      "launch": "not-run"
+    },
+    "exportFailures": 0,
+    "errors": 0,
+    "warnings": 0,
+    "artifacts": [
+      "emul/rom/demo.rom",
+      "out/demo.map"
+    ],
+    "summary": "Build succeeded.",
+    "buildId": 1
+  },
+  "C.agentBlocked": {
+    "ok": false,
+    "status": "blocked",
+    "stages": {
+      "export": "not-run",
+      "compile": "not-run",
+      "launch": "not-run"
+    },
+    "exportFailures": 0,
+    "errors": 0,
+    "warnings": 0,
+    "artifacts": [],
+    "summary": "Build blocked: 1 file(s) have unsaved changes in VS Code: res/tiles.tiles.json. Save them (save_all) or ask the user, then build again.",
+    "buildId": 2
+  },
+  "C.exportFailure": {
+    "outcome": {
+      "ok": false,
+      "status": "failed",
+      "stages": {
+        "export": "failed",
+        "compile": "ok",
+        "launch": "not-run"
+      },
+      "exportFailures": 1,
+      "errors": 1,
+      "warnings": 0,
+      "artifacts": [
+        "emul/rom/demo.rom",
+        "out/demo.map"
+      ],
+      "summary": "Build failed: 1 resource export(s) failed. MSXgl compiled, but the ROM may hold the previous export's data.",
+      "buildId": 3
+    },
+    "problems": [
+      {
+        "id": "r0",
+        "severity": "error",
+        "file": "res/tiles.tiles.json",
+        "message": "Animation res/missing.anim-tiles.json is attached but missing — restore it, or detach it in the tile editor"
+      }
+    ]
+  },
+  "C.compilerError": {
+    "line": 22,
+    "message": "syntax error: token -> 'this_is_not_declared' ; column 22",
+    "outcome": {
+      "ok": false,
+      "status": "failed",
+      "stages": {
+        "export": "ok",
+        "compile": "failed",
+        "launch": "not-run"
+      },
+      "exportFailures": 0,
+      "errors": 1,
+      "warnings": 0,
+      "artifacts": [],
+      "summary": "Build failed: Compilation failed — see the Problems panel.",
+      "buildId": 4
+    }
+  },
+  "D.tools": {
+    "tools": [
+      "project_info",
+      "list_resources",
+      "export_resources",
+      "build",
+      "get_build_output",
+      "get_problems",
+      "list_files",
+      "read_file",
+      "write_file",
+      "read_resource",
+      "write_resource",
+      "create_resource",
+      "preview_resource",
+      "emulator_start",
+      "emulator_screenshot",
+      "emulator_peek",
+      "emulator_keys",
+      "emulator_type",
+      "emulator_tcl",
+      "emulator_status",
+      "emulator_stop",
+      "list_tabs",
+      "open_file",
+      "save_all",
+      "show_message"
+    ],
+    "root": "/Users/pedro/Development/MSX/MSXDEVStudio/extensions/vscode/.work/integration/demo_msx1"
+  },
+  "D.dirtyRefused": "res/tiles.tiles.json is open in MSXDEVStudio with unsaved changes. Ask the user to save or close it first (or call save_all), so neither copy overwrites the other.",
+  "D.staleRefused": "res/tiles.tiles.json changed since revision 01d1fd29c74629fa (it is now 898fae6f303d6272). Read it again, reapply your change, and write with the new revision.",
+  "D.writeThroughDocument": {
+    "revision": "d9f357512b31cb29",
+    "problems": []
+  },
+  "D.build": [
+    "Build succeeded.",
+    "Artifacts: emul/rom/demo.rom (32768 bytes), out/demo.map (37501 bytes)",
+    "Problems: 0 (0 errors)",
+    ""
+  ],
+  "D.emulator": {
+    "status": {
+      "running": true,
+      "machine": "C-BIOS_MSX1_EU",
+      "media": "emul/rom/demo.rom",
+      "note": "Booting. C-BIOS needs ~10 s before the game runs."
+    },
+    "satBefore": "01b00: 8f 10 00 01 8f 10 04 07 8f 10 08 0f d0 00 00 00",
+    "satAfter": "01b00: 8f 48 00 01 8f 48 04 07 8f 48 08 0f d0 00 00 00",
+    "xBefore": 16,
+    "xAfter": 72
+  }
+}

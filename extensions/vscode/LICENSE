@@ -1,0 +1,126 @@
+MSXDEVStudio License
+Version 1.0
+
+Copyright (c) 2026 Pablo D. Garaguso. All rights reserved.
+
+MSXDEVStudio is free to download and use. In summary: make anything you like with
+it, including commercial products, but do not sell MSXDEVStudio itself, and credit
+the author in what you make.
+
+By installing or using MSXDEVStudio you accept these terms.
+
+
+1. PERMISSIONS
+
+You may:
+
+  a) Use MSXDEVStudio to create software of any kind, for any purpose, including
+     commercial products. Whatever you create with MSXDEVStudio is entirely yours.
+     The author claims no rights over your source code, your assets or your
+     finished software, and no share of any revenue it earns.
+
+  b) Copy and redistribute MSXDEVStudio itself, in its original unmodified form,
+     provided you do so free of charge and keep this license and all copyright
+     notices intact.
+
+  c) Modify MSXDEVStudio for your own personal or internal use.
+
+  d) Publish your modified source code so that it can be reviewed and
+     contributed back: forking this repository, pushing a branch and opening a
+     pull request are all expressly permitted, and encouraged. Contributions
+     you submit to the project are offered under these same terms.
+
+
+2. RESTRICTIONS
+
+You may not:
+
+  a) Sell MSXDEVStudio, charge any fee for access to it, or include it in a paid
+     product, paid bundle, paid service or paid distribution. MSXDEVStudio must
+     reach whoever receives it free of charge.
+
+  b) Distribute modified builds of MSXDEVStudio — installers, packaged
+     applications, or any other ready-to-run form — to end users without the
+     author's written permission. Publishing modified source code under
+     section 1(d) is always allowed; shipping a rival application built from it
+     is not. This restriction applies to MSXDEVStudio itself, never to software
+     you create with it.
+
+  c) Remove, obscure or alter this license, the copyright notice, or the
+     attribution required by section 3.
+
+
+3. ATTRIBUTION
+
+Software you create using MSXDEVStudio must credit it in any one of these
+ways — any one of them is enough:
+
+  a) display the MSXDEVStudio logo;
+
+  b) display the text:  Made with MSXDEVStudio
+
+  c) display the text:  MSXDEVStudio by P.D.Garaguso
+
+Place it somewhere a user can reasonably find it: a title screen, a credits
+screen, an about box, a README file, or accompanying documentation.
+
+The credit must remain factual and neutral. It must not state or imply that
+Pablo D. Garaguso endorses, sponsors, approves of, or is affiliated with your
+software, nor may the author's name be used to promote it.
+
+
+4. THIRD-PARTY COMPONENTS
+
+MSXDEVStudio does not bundle or redistribute the MSX toolchain. MSXgl, the SDCC
+compiler and the MSXtk tools are downloaded to the user's own machine by the
+toolchain setup, and openMSX is installed separately by the user. Those
+components remain under their own licenses, which are not affected by this
+license and which you must comply with independently:
+
+  MSXgl                       CC BY-SA 4.0
+  MSXtk / MSXimg              CC BY-SA
+  SDCC                        GNU General Public License
+  ZX0                         BSD-3-Clause
+  Bitbuster                   MIT-style
+  Pletter                     free, informal terms
+  openMSX                     GNU General Public License v2
+  C-BIOS                      BSD-style
+  WebMSX                      see that project
+
+Components that ARE redistributed inside MSXDEVStudio's installers remain the
+property of their respective authors, under the licenses shown:
+
+  Electron, Vue, Pinia, Vue Router, the Monaco editor, chokidar, yauzl,
+  xterm.js (@xterm/xterm, @xterm/addon-fit), node-pty (@lydell/node-pty)
+                              MIT License
+  Material Symbols (icon font)
+                              Apache License 2.0 — full text in licenses/
+
+Two parts of this repository are MSXgl's work rather than the author's, and are
+licensed under CC BY-SA 4.0, matching MSXgl's own license, rather than under the
+terms above:
+
+  a) The tutorials under docs/tutorials/, which quote source code from the MSXgl
+     sample programs.
+
+  b) The demo projects' library configuration headers, demo_msx1/msxgl_config.h
+     and demo_msx2/msxgl_config.h, which are MSXgl's own template configuration
+     header with each demo's settings filled in.
+
+
+5. NO WARRANTY
+
+MSXDEVSTUDIO IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHOR BE LIABLE
+FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH MSXDEVSTUDIO OR THE
+USE OR OTHER DEALINGS IN MSXDEVSTUDIO.
+
+
+6. NOTE ON OPEN SOURCE
+
+These terms are deliberately not an OSI-approved open source license: the
+restriction on selling MSXDEVStudio makes it source-available rather than open
+source. This does not restrict what you may do with the software you create
+with it, which is yours to license and sell as you wish.

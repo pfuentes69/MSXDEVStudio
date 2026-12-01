@@ -1,0 +1,203 @@
+{
+  "name": "msxdevstudio-vscode",
+  "displayName": "MSXDEVStudio for VS Code (feasibility prototype)",
+  "description": "Personal-use feasibility prototype: MSXDEVStudio tileset/map editing, native MSXgl builds, openMSX and MCP tools inside VS Code.",
+  "version": "0.0.1",
+  "publisher": "msxdevstudio-local",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "vscode": "^1.146.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/*.msxproj"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Building, exporting, running openMSX and the MCP server need a trusted workspace. Viewing resources does not."
+    }
+  },
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "msxdevstudio.tileset",
+        "displayName": "MSX Tileset (prototype)",
+        "selector": [
+          {
+            "filenamePattern": "*.tiles.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.map",
+        "displayName": "MSX Map (prototype)",
+        "selector": [
+          {
+            "filenamePattern": "*.map.json"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "commands": [
+      {
+        "command": "msxdevstudio.openPrototype",
+        "title": "Open Prototype (map beside its tileset)",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.checkToolchain",
+        "title": "Check Toolchain",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.exportResources",
+        "title": "Export Resources",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.build",
+        "title": "Build",
+        "category": "MSXDEVStudio",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "msxdevstudio.rebuild",
+        "title": "Rebuild",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.clean",
+        "title": "Clean",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.run",
+        "title": "Build and Run in openMSX",
+        "category": "MSXDEVStudio",
+        "icon": "$(play)"
+      },
+      {
+        "command": "msxdevstudio.cancelBuild",
+        "title": "Cancel Build",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.stopEmulator",
+        "title": "Stop openMSX",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.startMcp",
+        "title": "Start MCP Server",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.stopMcp",
+        "title": "Stop MCP Server",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.writeMcpConfig",
+        "title": "Write .mcp.json for Claude Code",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.showTextSource",
+        "title": "Open as JSON Text",
+        "category": "MSXDEVStudio"
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "msxdevstudio",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": [
+              "build",
+              "rebuild",
+              "clean",
+              "run"
+            ],
+            "description": "The MSXgl build step to run through MSXDEVStudio's build service."
+          }
+        }
+      }
+    ],
+    "configuration": {
+      "title": "MSXDEVStudio",
+      "properties": {
+        "msxdevstudio.msxglPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "MSXgl checkout (the folder holding engine/ and tools/)."
+        },
+        "msxdevstudio.nodePath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "A standalone Node.js executable that runs MSXgl's build scripts. Empty: `node` on PATH. Never VS Code's own executable."
+        },
+        "msxdevstudio.sdccBinDir": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "Folder holding native sdcc, sdasz80 and sdar. Empty on macOS: the folder of `sdcc` on PATH. Empty elsewhere: MSXgl's bundled SDCC."
+        },
+        "msxdevstudio.hex2binPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "Native MSXhex executable. Empty: MSXgl's bundled one (Linux/Windows only)."
+        },
+        "msxdevstudio.openmsxPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "openMSX executable. Empty: `openmsx` on PATH, then /Applications/openMSX.app."
+        },
+        "msxdevstudio.mcp.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Start the MCP server for agents on activation."
+        },
+        "msxdevstudio.mcp.port": {
+          "type": "number",
+          "default": 47812,
+          "minimum": 1024,
+          "maximum": 65535,
+          "description": "Loopback port of the MCP server (http://127.0.0.1:<port>/mcp). Use a different port per VS Code window."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "node ../../node_modules/vitest/vitest.mjs run",
+    "test:integration": "npm run build && node dist-test/run-integration.js",
+    "build:tests": "node esbuild.mjs --tests",
+    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository --skip-license -o msxdevstudio-vscode-0.0.1.vsix",
+    "native-tools": "sh scripts/build-native-tools.sh"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/vscode": "1.146.0",
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "mocha": "12.0.3"
+  }
+}
