@@ -27,7 +27,7 @@ state across files and will cost more than the sprite editor did (section 6).
 | Message protocol | `src/core/vue-protocol.ts` | ~50 lines |
 | Custom editor provider | `src/host/vue-editors.ts` | ~200 lines |
 | Vite build | `vite.webview.config.mts`, `npm run build:vue` | — |
-| Integration tests | `test/integration/tests.ts`, group "R1" | 8 tests |
+| Integration tests | `test/integration/tests.ts`, group "R1" | 9 tests |
 | Theme mapping (added after the spike) | `src/webview-vue/vscode-theme.css` | ~40 lines |
 | Undo route (added after the spike) | `src/renderer/src/editors/undo-route.ts` (repository root), used by the sprite session | ~35 lines |
 
@@ -138,8 +138,18 @@ copy):
 7. **Desktop-only surfaces.** Two features did nothing, as expected:
    - The sprite list's "Import sheet" button. Its dialog is rendered by the
      desktop's `App.vue`, which the webview doesn't have.
-   - The editor's image import, which starts a Web Worker from a webview
-     resource URL. Webviews usually block that across origins. Not tested.
+   - The editor's image import. **Fixed 2 December.** A test running the
+     real `useImageImport` showed the failure: `SecurityError: Failed to
+     construct 'Worker'`. The worker script is on the webview's resource
+     origin, not the page's, so the dialog broke as soon as it opened. A
+     `blob:` worker importing the script never answered, because only the
+     page's own requests are served by VS Code's resource loader. So the page
+     fetches the worker script once at startup, and a `Worker` wrapper swaps
+     its URL for a blob of the same text. The script is self-contained. The
+     security policy gains `connect-src` for that fetch. The test now
+     quantizes a generated two-colour PNG through the desktop's worker
+     (`R1.imageImport`: 16×16, 2 colours). Any new desktop worker has to be
+     added to `WORKER_URLS` in `sprite.ts`.
 
    Each needs a host component in the webview, or a VS Code-native
    replacement.

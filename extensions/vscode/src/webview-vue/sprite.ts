@@ -11,7 +11,7 @@
 import '../../../../src/renderer/src/theme.css'
 import '../../../../src/renderer/src/icons.css'
 import './vscode-theme.css'
-import { createApp, h, watch } from 'vue'
+import { createApp, effectScope, h, watch } from 'vue'
 import { createPinia } from 'pinia'
 import { serializeResource } from '../../../../src/shared/msx/resource'
 import { paintLine, updateLayer } from '../../../../src/shared/sprite-editor'
@@ -19,11 +19,81 @@ import { useTabsStore } from '../../../../src/renderer/src/stores/tabsStore'
 import SpriteEditorTab from '../../../../src/renderer/src/editors/sprite/SpriteEditorTab.vue'
 import { commit, doc, redo, saveSession, spriteSession, undo, type SpriteSession } from '../../../../src/renderer/src/editors/sprite/session'
 import { setUndoRoute } from '../../../../src/renderer/src/editors/undo-route'
+import { useImageImport } from '../../../../src/renderer/src/composables/useImageImport'
+import quantizeWorkerUrl from '../../../../src/renderer/src/workers/quantize.worker.ts?worker&url'
 import type { HostToVue, VueEditorState } from '../core/vue-protocol'
 import { installBridge, noteOwnText, post, unsupportedChannels } from './bridge'
 
 function serialized(session: SpriteSession): string {
   return serializeResource({ kind: 'sprites', doc: doc(session) })
+}
+
+/**
+ * Lets the desktop start its workers from the extension's files.
+ *
+ * The desktop starts its image quantizer with
+ * `new Worker(new URL('…quantize.worker.ts', import.meta.url))`. In a webview
+ * that URL is on the resource origin (`https://file+.vscode-resource…`), not
+ * the page's (`vscode-webview://…`), and the browser refuses a cross-origin
+ * worker script (SecurityError), which broke both import dialogs as they
+ * opened. A `blob:` worker is same-origin, but it cannot import the script
+ * either: only the page's own requests are answered by VS Code's resource
+ * loader. So the page fetches each worker script once, up front, and the
+ * `Worker` it hands the desktop swaps that URL for a blob of the same text.
+ * The worker bundles are self-contained (no imports of their own), which is
+ * what makes their text enough.
+ *
+ * A worker the desktop adds later must be listed in WORKER_URLS; the image
+ * import test fails if the quantizer's is missing.
+ */
+const WORKER_URLS = [quantizeWorkerUrl]
+
+async function allowResourceWorkers(): Promise<void> {
+  const blobs = new Map<string, string>()
+  for (const url of WORKER_URLS) {
+    const href = new URL(url, import.meta.url).href
+    const text = await (await fetch(href)).text()
+    blobs.set(href, URL.createObjectURL(new Blob([text], { type: 'text/javascript' })))
+  }
+  const NativeWorker = window.Worker
+  class ResourceWorker extends NativeWorker {
+    constructor(url: string | URL, options?: WorkerOptions) {
+      super(blobs.get(new URL(String(url), location.href).href) ?? url, options)
+    }
+  }
+  window.Worker = ResourceWorker
+}
+
+let imageImport: VueEditorState['imageImport']
+
+/**
+ * Test hook: the desktop's image import end to end — the composable both
+ * import dialogs use, its quantize worker, and a PNG handed to `loadFile` as
+ * the dialogs' file input would.
+ */
+async function probeImageImport(): Promise<VueEditorState['imageImport']> {
+  const scope = effectScope()
+  try {
+    const importer = scope.run(() => useImageImport({ mode: 'sc2', palette: 'optimized' }))
+    if (!importer) throw new Error('no importer')
+    const canvas = new OffscreenCanvas(16, 16)
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#ff0000'
+    ctx.fillRect(0, 0, 8, 16)
+    ctx.fillStyle = '#00ff00'
+    ctx.fillRect(8, 0, 8, 16)
+    const png = new File([await canvas.convertToBlob({ type: 'image/png' })], 'probe.png', { type: 'image/png' })
+    await importer.loadFile(png)
+    const started = Date.now()
+    while (!importer.result.value && !importer.error.value && Date.now() - started < 10000) await new Promise((r) => setTimeout(r, 50))
+    const result = importer.result.value
+    if (!result) return { ok: false, error: importer.error.value ?? 'no result within 10 s (the worker never answered)' }
+    return { ok: true, width: result.width, height: result.height, colors: new Set(result.indices).size }
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? `${error.name}: ${error.message}` : String(error) }
+  } finally {
+    scope.stop()
+  }
 }
 
 function stateOf(session: SpriteSession): VueEditorState {
@@ -33,6 +103,7 @@ function stateOf(session: SpriteSession): VueEditorState {
     text: serialized(session),
     sprites: doc(session).sprites.length,
     unsupported: unsupportedChannels(),
+    imageImport,
     colors: colors()
   }
 }
@@ -103,12 +174,14 @@ async function main(): Promise<void> {
   let session: SpriteSession | null = null
   followVsCodeTheme()
   routeUndoToVsCode()
+  await allowResourceWorkers()
 
   const init = await installBridge(async (message: HostToVue) => {
     if (message.type !== 'test' || !session) return
     if (message.op === 'save') await saveSession(session)
     if (message.op === 'undoButton') undo(session)
     if (message.op === 'redoButton') redo(session)
+    if (message.op === 'imageImport') imageImport = await probeImageImport()
     if (message.op === 'ctrlZ') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))
     if (message.op === 'paint') {
       const active = session

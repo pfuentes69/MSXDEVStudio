@@ -27,6 +27,8 @@ export type HostToVue =
   | { type: 'test'; op: 'undoButton' | 'redoButton' }
   /** A Ctrl+Z keydown on the window, as the editor's keyboard handler hears it. */
   | { type: 'test'; op: 'ctrlZ' }
+  /** Runs the desktop's image import (`useImageImport`, its quantize worker) on a generated PNG. */
+  | { type: 'test'; op: 'imageImport' }
 
 export type VueToHost =
   | { type: 'ready' }
@@ -50,6 +52,8 @@ export interface VueEditorState {
   sprites: number
   /** Channels the editor called that nothing answered, in order of first use. */
   unsupported: string[]
+  /** The last `imageImport` test's outcome. */
+  imageImport?: { ok: boolean; error?: string; width?: number; height?: number; colors?: number }
   /** Desktop colour variables as the page resolves them, beside the VS Code ones they should equal. */
   colors: { text: string; vscodeForeground: string; accent: string; vscodeButton: string; theme: string }
 }

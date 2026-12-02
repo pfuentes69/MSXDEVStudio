@@ -606,6 +606,14 @@ export function defineTests(): void {
       }
     })
 
+    it("the desktop's image import (its quantize worker) runs in the webview", async () => {
+      const state = await vue().nextState(SPRITES, { type: 'test', op: 'imageImport' })
+      record('R1.imageImport', state.imageImport)
+      assert.ok(state.imageImport?.ok, state.imageImport?.error)
+      assert.equal(state.imageImport.width, 16)
+      assert.equal(state.imageImport.colors, 2)
+    })
+
     it("the editor's Ctrl+Z handler does not undo a second time beside VS Code's keybinding", async () => {
       const before = doc(SPRITES).getText()
       await vue().nextState(SPRITES, { type: 'test', op: 'ctrlZ' })

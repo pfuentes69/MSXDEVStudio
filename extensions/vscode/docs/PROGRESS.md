@@ -55,8 +55,12 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 8. ~~Why the editor opened as text~~ Explained 2 December (R1-VUE-SPIKE.md
    finding 8): first launch after an install, VS Code's cached
    contributions; documented, no workaround.
-9. **Next:** R1-VUE-SPIKE.md section 5, item 3: the desktop's App-level
-   dialogs (sheet import, image import) in the webview.
+9. ~~Image import in the webview~~ Done 2 December: the quantize worker
+   was refused cross-origin (SecurityError, reproduced by a test); the page
+   now prefetches it and starts it from a blob. Test `R1.imageImport`.
+10. **Next:** the sheet-import dialog (App-level on the desktop) in the
+    webview: needs the project store, `resources:list` and writes to other
+    files through the host.
 
 ## Blockers
 

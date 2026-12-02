@@ -185,6 +185,8 @@ function pageHtml(webview: vscode.Webview, root: vscode.Uri): string {
     `img-src ${source} data: blob:`,
     `style-src ${source} 'unsafe-inline'`,
     `font-src ${source}`,
+    // The page fetches its worker scripts once and starts them from blobs (see webview-vue/sprite.ts).
+    `connect-src ${source}`,
     `script-src 'nonce-${nonce}' ${source}`,
     `worker-src ${source} blob:`
   ].join('; ')
