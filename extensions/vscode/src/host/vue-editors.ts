@@ -42,8 +42,18 @@ const EDITORS = [
   { viewType: SPRITES_VUE_VIEW_TYPE, entry: 'sprite' },
   { viewType: TILES_VUE_VIEW_TYPE, entry: 'tiles' },
   { viewType: MAP_VUE_VIEW_TYPE, entry: 'map' },
-  { viewType: POSES_VUE_VIEW_TYPE, entry: 'poses' }
+  { viewType: POSES_VUE_VIEW_TYPE, entry: 'poses' },
+  { viewType: 'msxdevstudio.sfxVue', entry: 'sfx' },
+  { viewType: 'msxdevstudio.musicVue', entry: 'music' },
+  { viewType: 'msxdevstudio.screenVue', entry: 'screen' },
+  { viewType: 'msxdevstudio.worldVue', entry: 'world' },
+  { viewType: 'msxdevstudio.swspritesVue', entry: 'swsprites' },
+  { viewType: 'msxdevstudio.btilesVue', entry: 'btiles' },
+  { viewType: 'msxdevstudio.metabVue', entry: 'metab' }
 ] as const
+
+/** The view type of each desktop editor, by its webview entry. */
+export const VUE_VIEW_TYPES: Readonly<Record<string, string>> = Object.fromEntries(EDITORS.map((editor) => [editor.entry, editor.viewType]))
 
 interface Attached {
   document: vscode.TextDocument
@@ -209,6 +219,14 @@ export class VueEditorHost implements vscode.Disposable {
         const next = { text, seq: held ? held.seq + 1 : 0 }
         entry?.known.set(path, next)
         return next
+      }
+      // The screen editor's source picture, decoded in the page. As a plain ArrayBuffer:
+      // that is what a webview message carries as binary, while the Node Buffer
+      // `readFile` returns serializes as `{ type: 'Buffer', data: [...] }`, which
+      // the page then failed to decode (caught by the R2 step 6 screen test).
+      case 'fs:readBinary': {
+        const bytes = await vscode.workspace.fs.readFile(this.uriOf((args as { path: string }).path))
+        return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)
       }
       case 'fs:stat': {
         const uri = this.uriOf((args as { path: string }).path)

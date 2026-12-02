@@ -51,7 +51,14 @@ export default defineConfig({
         sprite: resolve(__dirname, 'src/webview-vue/sprite.ts'),
         tiles: resolve(__dirname, 'src/webview-vue/tiles.ts'),
         map: resolve(__dirname, 'src/webview-vue/map.ts'),
-        poses: resolve(__dirname, 'src/webview-vue/poses.ts')
+        poses: resolve(__dirname, 'src/webview-vue/poses.ts'),
+        sfx: resolve(__dirname, 'src/webview-vue/sfx.ts'),
+        music: resolve(__dirname, 'src/webview-vue/music.ts'),
+        screen: resolve(__dirname, 'src/webview-vue/screen.ts'),
+        world: resolve(__dirname, 'src/webview-vue/world.ts'),
+        swsprites: resolve(__dirname, 'src/webview-vue/swsprites.ts'),
+        btiles: resolve(__dirname, 'src/webview-vue/btiles.ts'),
+        metab: resolve(__dirname, 'src/webview-vue/metab.ts')
       },
       output: {
         format: 'es',

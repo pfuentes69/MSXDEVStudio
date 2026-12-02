@@ -21,6 +21,7 @@ import {
 } from '../../../../shared/sfx-editor'
 import { useTabsStore } from '../../stores/tabsStore'
 import { watchResourceFile } from '../external-changes'
+import { undoRoute } from '../undo-route'
 
 export interface SfxSession {
   path: string
@@ -64,7 +65,10 @@ export function sfxSession(path: string): SfxSession {
   session.stopWatching = watchResourceFile(path, {
     serialize: () => serializeResource({ kind: 'sfx', doc: doc(session) }),
     reload: () => void load(session),
-    isDirty: () => session.dirty
+    isDirty: () => session.dirty,
+    markClean: () => {
+      session.dirty = false
+    }
   })
   void load(session)
   return session
@@ -132,7 +136,10 @@ export function commitSelected(session: SfxSession, fn: Parameters<typeof update
   commit(session, updateEffect(doc(session), session.selected, fn))
 }
 
+/** The tab's own Undo (button and keyboard); a host that owns the history takes it instead (`undo-route.ts`). */
 export function undo(session: SfxSession): void {
+  const route = undoRoute()
+  if (route) return route.undo(session.path)
   const next = undoHistory(session.history)
   if (next === session.history) return
   session.history = next
@@ -141,6 +148,8 @@ export function undo(session: SfxSession): void {
 }
 
 export function redo(session: SfxSession): void {
+  const route = undoRoute()
+  if (route) return route.redo(session.path)
   const next = redoHistory(session.history)
   if (next === session.history) return
   session.history = next
@@ -149,9 +158,13 @@ export function redo(session: SfxSession): void {
 }
 
 export function canUndo(session: SfxSession): boolean {
+  const route = undoRoute()
+  if (route) return route.canUndo(session.path)
   return session.history.past.length > 0
 }
 
 export function canRedo(session: SfxSession): boolean {
+  const route = undoRoute()
+  if (route) return route.canRedo(session.path)
   return session.history.future.length > 0
 }

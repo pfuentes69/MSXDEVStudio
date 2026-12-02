@@ -238,8 +238,8 @@
       "media": "emul/rom/demo.rom",
       "note": "Booting. C-BIOS needs ~10 s before the game runs: call emulator_wait with ms 12000."
     },
-    "booted": "Waited 12000 ms of emulated time (clock 0.020 s → 12.062 s).",
-    "settled": "Waited 300 ms of emulated time (clock 16.986 s → 17.299 s).",
+    "booted": "Waited 12000 ms of emulated time (clock 0.020 s → 12.042 s).",
+    "settled": "Waited 300 ms of emulated time (clock 17.006 s → 17.322 s).",
     "satBefore": "01b00: 8f 10 00 01 8f 10 04 07 8f 10 08 0f d0 00 00 00",
     "satAfter": "01b00: 8f 48 00 01 8f 48 04 07 8f 48 08 0f d0 00 00 00",
     "xBefore": 16,
@@ -332,7 +332,7 @@
   },
   "R2s3.confirm": {
     "result": false,
-    "ms": 0
+    "ms": 1
   },
   "R2s3.open": {
     "tiles": 64,
@@ -371,5 +371,33 @@
   "R2s4.sheetNew": {
     "tiles": 2,
     "openedInTab": true
+  },
+  "R2s6.sfx": {
+    "loaded": true,
+    "unsupported": []
+  },
+  "R2s6.screen": {
+    "loaded": true,
+    "unsupported": []
+  },
+  "R2s6.btiles": {
+    "loaded": true,
+    "unsupported": []
+  },
+  "R2s6.metab": {
+    "loaded": true,
+    "unsupported": []
+  },
+  "R2s6.music": {
+    "loaded": true,
+    "unsupported": []
+  },
+  "R2s6.world": {
+    "loaded": true,
+    "unsupported": []
+  },
+  "R2s6.swsprites": {
+    "loaded": true,
+    "unsupported": []
   }
 }

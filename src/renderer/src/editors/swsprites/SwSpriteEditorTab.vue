@@ -33,8 +33,6 @@ import {
 import type { Point } from '../../../../shared/tile-editor'
 import {
   addSprite,
-  canRedo,
-  canUndo,
   character,
   clearFrame,
   doc,
@@ -45,6 +43,7 @@ import {
   pickAt,
   pruneSwSpriteSessions,
   redo,
+  redoAvailable,
   renameSprite,
   saveSession,
   selectFrame,
@@ -59,8 +58,9 @@ import {
   strokeMove,
   strokeStart,
   swSpriteSession,
+  type SwTool,
   undo,
-  type SwTool
+  undoAvailable
 } from './session'
 
 // `EditorArea` mounts the registered component with no props at all, so a tab
@@ -263,14 +263,14 @@ const familyNote = computed(() => {
   >
     <div class="bar">
       <button
-        :disabled="!canUndo(session.history)"
+        :disabled="!undoAvailable(session)"
         title="Undo"
         @click="undo(session)"
       >
         <Icon name="undo" />
       </button>
       <button
-        :disabled="!canRedo(session.history)"
+        :disabled="!redoAvailable(session)"
         title="Redo"
         @click="redo(session)"
       >

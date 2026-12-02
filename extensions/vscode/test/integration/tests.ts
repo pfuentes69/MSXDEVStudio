@@ -21,11 +21,16 @@ import type { MapDoc } from '../../../../src/shared/msx/map'
 import type { TilesDoc } from '../../../../src/shared/msx/tile'
 import { revisionOf } from '../../src/core/documents'
 import type { ExtensionApi } from '../../src/extension'
-import { MAP_VUE_VIEW_TYPE, POSES_VUE_VIEW_TYPE, SPRITES_VUE_VIEW_TYPE, TILES_VUE_VIEW_TYPE } from '../../src/host/vue-editors'
+import { MAP_VUE_VIEW_TYPE, POSES_VUE_VIEW_TYPE, SPRITES_VUE_VIEW_TYPE, TILES_VUE_VIEW_TYPE, VUE_VIEW_TYPES } from '../../src/host/vue-editors'
 import type { VueEditorState } from '../../src/core/vue-protocol'
 import type { SpritesDoc } from '../../../../src/shared/msx/sprite'
 import { defaultExport, parseResource, serializeResource } from '../../../../src/shared/msx/resource'
 import { normalizeOwnedMeta } from '../../../../src/shared/msx/meta-owned'
+import { createMusicDoc } from '../../../../src/shared/msx/music'
+import { createWorldDoc } from '../../../../src/shared/msx/world'
+import { createSwSpritesDoc } from '../../../../src/shared/msx/swsprite'
+import { createMetaTileDoc } from '../../../../src/shared/msx/meta-tile'
+import { copyFileSync } from 'node:fs'
 import { existsSync, unlinkSync } from 'node:fs'
 
 const WS = process.env.MSXDEVSTUDIO_TEST_WORKSPACE ?? ''
@@ -1005,5 +1010,83 @@ export function defineTests(): void {
       // The sprite tab is hidden behind the new one now, and a hidden webview does not run, so no status is asked of it.
       record('R2s4.sheetNew', { tiles: written.count, openedInTab: true })
     })
+  })
+
+  describe('R2 step 6: the remaining desktop editors', () => {
+    const vue = (): ExtensionApi['vueEditors'] => api.vueEditors
+    const ask = (uri: vscode.Uri): Promise<VueEditorState> => vue().nextState(uri, { type: 'test', op: 'state' })
+    const settleOn = (uri: vscode.Uri, test: (state: VueEditorState) => boolean, what: string): Promise<VueEditorState> =>
+      until(async () => {
+        if (!vue().viewsOf(uri)) return null
+        const state = await ask(uri)
+        return test(state) ? state : null
+      }, what, 20000)
+    // The repository's demo_msx2, beside the extension (dist-test/ → extensions/vscode → repository).
+    const MSX2 = join(__dirname, '..', '..', '..', 'demo_msx2', 'res')
+    const res = (name: string): vscode.Uri => vscode.Uri.file(join(WS, 'res', name))
+    const created: vscode.Uri[] = []
+    /** Each editor: its file, how it is made here, and its webview entry. */
+    const editors: { entry: string; file: string; make: () => void }[] = [
+      { entry: 'sfx', file: 'sfx.sfx.json', make: () => undefined },
+      {
+        entry: 'screen',
+        file: 'hud.screen.json',
+        make: () => {
+          copyFileSync(join(MSX2, 'hud.screen.json'), res('hud.screen.json').fsPath)
+          // Its source picture, which the editor reads as bytes (`fs:readBinary`).
+          mkdirSync(join(WS, 'datasrc'), { recursive: true })
+          copyFileSync(join(MSX2, '..', 'datasrc', 'hud.png'), join(WS, 'datasrc', 'hud.png'))
+        }
+      },
+      { entry: 'btiles', file: 'canyon.btiles.json', make: () => copyFileSync(join(MSX2, 'canyon.btiles.json'), res('canyon.btiles.json').fsPath) },
+      { entry: 'metab', file: 'rock.meta-btiles.json', make: () => writeFileSync(res('rock.meta-btiles.json').fsPath, serializeResource({ kind: 'metabtiles', doc: createMetaTileDoc('res/canyon.btiles.json') })) },
+      { entry: 'music', file: 'theme.music.json', make: () => writeFileSync(res('theme.music.json').fsPath, serializeResource({ kind: 'music', doc: createMusicDoc() })) },
+      { entry: 'world', file: 'overworld.world.json', make: () => writeFileSync(res('overworld.world.json').fsPath, serializeResource({ kind: 'world', doc: createWorldDoc() })) },
+      { entry: 'swsprites', file: 'ships.swsprites.json', make: () => writeFileSync(res('ships.swsprites.json').fsPath, serializeResource({ kind: 'swsprites', doc: createSwSpritesDoc() })) }
+    ]
+
+    before(async () => {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+      for (const editor of editors) {
+        if (existsSync(res(editor.file).fsPath)) continue
+        editor.make()
+        created.push(res(editor.file))
+      }
+    })
+
+    after(async () => {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+      for (const uri of created) if (existsSync(uri.fsPath)) unlinkSync(uri.fsPath)
+    })
+
+    for (const editor of editors) {
+      it(`${editor.entry}: loads, an edit is one VS Code edit, and both undos revert it`, async () => {
+        const uri = res(editor.file)
+        const viewType = VUE_VIEW_TYPES[editor.entry]
+        const onDisk = disk(uri)
+        await focus(uri, viewType, vscode.ViewColumn.One)
+        const loaded = await settleOn(uri, (state) => !state.loading, `the ${editor.entry} editor to load`)
+        assert.equal(loaded.error, null)
+        assert.deepEqual(loaded.unsupported, [], 'no channel left unanswered')
+        if (editor.entry === 'screen') {
+          const source = (await settleOn(uri, (state) => Boolean(state.source?.width || state.source?.error), 'the source picture')).source
+          assert.ok(source?.width, `the PNG arrived intact and decoded: ${JSON.stringify(source)}`)
+        }
+        const opened = doc(uri).getText()
+        const edited = await vue().nextState(uri, { type: 'test', op: 'toggleExport' })
+        await until(() => doc(uri).getText() === edited.text && doc(uri).isDirty, 'the edit to reach the TextDocument')
+        assert.equal(disk(uri), onDisk, 'nothing written to disk')
+        await focus(uri, viewType, vscode.ViewColumn.One)
+        await vscode.commands.executeCommand('undo')
+        await until(() => doc(uri).getText() === opened, "VS Code's undo")
+        await settleOn(uri, (state) => state.text === loaded.text, 'the editor to show the undone document')
+        await vue().nextState(uri, { type: 'test', op: 'toggleExport' })
+        await until(() => doc(uri).getText() !== opened, 'a second edit')
+        await vue().nextState(uri, { type: 'test', op: 'undoButton' })
+        await until(() => doc(uri).getText() === opened, "the editor's Undo button")
+        record(`R2s6.${editor.entry}`, { loaded: true, unsupported: loaded.unsupported })
+        await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+      })
+    }
   })
 }

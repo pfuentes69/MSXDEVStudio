@@ -22,8 +22,6 @@ import ScreenPalettePanel from './ScreenPalettePanel.vue'
 import { isTypingTarget } from '../../keyboard'
 import Icon from '../../components/Icon.vue'
 import {
-  canRedo,
-  canUndo,
   cancelFloat,
   clearRetouchAction,
   clearSelection,
@@ -38,11 +36,13 @@ import {
   pasteClipboard,
   pruneScreenSessions,
   redo,
+  redoAvailable,
   saveSession,
   screenSession,
   selectAll,
   startBlank,
-  undo
+  undo,
+  undoAvailable
 } from './session'
 
 const tabsStore = useTabsStore()
@@ -222,7 +222,7 @@ watch(
         <button
           type="button"
           title="Undo (Ctrl+Z)"
-          :disabled="!canUndo(session.history)"
+          :disabled="!undoAvailable(session)"
           @click="undo(session)"
         >
           <Icon name="undo" />
@@ -230,7 +230,7 @@ watch(
         <button
           type="button"
           title="Redo (Ctrl+Y)"
-          :disabled="!canRedo(session.history)"
+          :disabled="!redoAvailable(session)"
           @click="redo(session)"
         >
           <Icon name="redo" />

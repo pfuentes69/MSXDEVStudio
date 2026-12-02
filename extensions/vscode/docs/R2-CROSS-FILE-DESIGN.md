@@ -2,9 +2,9 @@
 
 Status: **approved by the owner on 2 December 2026**, including open
 questions 1, 2 and 5 below. Follows [R1-VUE-SPIKE.md](R1-VUE-SPIKE.md)
-section 6. **Steps 1–5 done** (section 8), including the desktop dialogs
-(the owner chose an async `ask()` seam). The bitmap meta-tile editor moved
-to step 6, with the bitmap tileset editor it paints into.
+section 6. **All six steps done** (section 8), including the desktop dialogs
+(the owner chose an async `ask()` seam). Every resource editor of the desktop
+app now runs in VS Code.
 
 ## 1. The problem
 
@@ -457,3 +457,52 @@ map):
 - **Tests:** 50 passing in two full runs (63 minus the 13 M1-B tests);
   extension unit tests 21 (the canvas operation tests went with the canvas,
   and validation tests were added).
+
+### Step 6: the remaining editors (done 2 December)
+
+Sound effects (`.sfx.json`), music (`.music.json`), screens
+(`.screen.json`), worlds (`.world.json`), software sprites
+(`.swsprites.json`), bitmap tilesets (`.btiles.json`) and bitmap meta-tiles
+(`.meta-btiles.json`). Every resource editor of the desktop app now opens
+in VS Code.
+
+- **Desktop**, no behaviour change (renderer tests 413/413). The six
+  sessions not yet adapted (sfx, music, screen, world, software sprites,
+  bitmap tiles) provide `markClean` (the bitmap tileset's document is the
+  tileset store's, registered since step 2) and take the undo route; their
+  tabs read the route for their buttons.
+- **Extension.** One generic entry, `session-editor.ts`, for any session of
+  the common shape (history, `commit`, `undo`/`redo`, `saveSession`), and a
+  ten-line entry per editor naming its component and session functions. The
+  host maps each entry to its view type (`VUE_VIEW_TYPES`).
+- **Tests.** One per editor, on a real file: the demo's `sfx.sfx.json`,
+  `demo_msx2`'s `hud.screen.json` and `canyon.btiles.json` copied in, and
+  blank music, world, software-sprite and bitmap meta-tile files made with
+  the shared `create…` functions. Each checks four things: the editor loads
+  with no channel left unanswered; an edit (its export block, a field every
+  resource kind has) is one VS Code edit with nothing written to disk; VS
+  Code's undo reverts it; and so does the editor's own Undo button. 57
+  passing in two full runs.
+- **Found and fixed:**
+  - **`fs:readBinary` was unanswered.** The screen editor reads its source
+    picture as bytes.
+  - **The bytes then arrived as JSON, not binary.** `vscode.workspace.fs.readFile`
+    returns a Node `Buffer`, which a webview message serializes as
+    `{ type: 'Buffer', data: [...] }`, so the page could not decode the PNG.
+    The host now returns a plain `ArrayBuffer`. A test copies the screen's
+    source picture in and checks that it decodes; without that check the
+    channel looked answered and the screen editor would have shipped unable
+    to show its source.
+
+## 9. What R2 leaves for the MVP
+
+- **Derived refreshes in one place.** A pose edit made both the tileset tab
+  and the map tab re-resolve the meta-tile, so one stroke became two tileset
+  edits (step 4). The host should do this, like D9.
+- **Whole-document edits** were fine at demo sizes (step 3: about 29 KB, about
+  220 ms per fork). Measure them on a large project before relying on them.
+- **The editors' App-level surfaces** beyond the sheet import (the desktop's
+  Resources panel, its New-resource flows, the emulator panel) are not in
+  VS Code. The MCP tools and VS Code's own explorer cover part of it.
+- **Running the suite** needs the display awake and the test window focused
+  (`caffeinate -d -i`). VS Code's undo command is routed by focus.

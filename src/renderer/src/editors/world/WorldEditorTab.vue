@@ -24,8 +24,6 @@ import {
   addDoor,
   addType,
   addUsedTypes,
-  canRedo,
-  canUndo,
   doc,
   importMaps,
   libraryMaps,
@@ -36,9 +34,10 @@ import {
   patchExport,
   placeRoom,
   problems,
-  refreshThumbnails,
   pruneWorldSessions,
   redo,
+  redoAvailable,
+  refreshThumbnails,
   reloadRooms,
   removeDoor,
   removeType,
@@ -48,6 +47,7 @@ import {
   setupExport,
   undeclaredTypes,
   undo,
+  undoAvailable,
   updateDoor,
   worldSession
 } from './session'
@@ -271,7 +271,7 @@ watch(
         <button
           type="button"
           title="Undo (Ctrl+Z)"
-          :disabled="!canUndo(session.history)"
+          :disabled="!undoAvailable(session)"
           @click="undo(session)"
         >
           <Icon name="undo" />
@@ -279,7 +279,7 @@ watch(
         <button
           type="button"
           title="Redo (Ctrl+Y)"
-          :disabled="!canRedo(session.history)"
+          :disabled="!redoAvailable(session)"
           @click="redo(session)"
         >
           <Icon name="redo" />

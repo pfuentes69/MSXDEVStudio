@@ -66,6 +66,76 @@
           }
         ],
         "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.sfxVue",
+        "displayName": "MSX Sound Effects (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.sfx.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.musicVue",
+        "displayName": "MSX Music (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.music.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.screenVue",
+        "displayName": "MSX Screen (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.screen.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.worldVue",
+        "displayName": "MSX World (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.world.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.swspritesVue",
+        "displayName": "MSX Software Sprites (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.swsprites.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.btilesVue",
+        "displayName": "MSX Bitmap Tileset (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.btiles.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.metabVue",
+        "displayName": "MSX Bitmap Meta-tile (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.meta-btiles.json"
+          }
+        ],
+        "priority": "default"
       }
     ],
     "commands": [

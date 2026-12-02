@@ -41,6 +41,8 @@ export type HostToVue =
   | { type: 'test'; op: 'confirmProbe' }
   /** Asks through `ask()`, as the desktop editors now do, and reports the answer. */
   | { type: 'test'; op: 'askProbe' }
+  /** Any editor: flip its export's helpers, or give it an export (a one-step edit every resource kind has). */
+  | { type: 'test'; op: 'toggleExport' }
   /** The tileset editor: attach / remove a meta-tile, as its Meta-tiles panel does. */
   | { type: 'test'; op: 'attachMeta' | 'removeMeta'; path: string }
   /** The map editor: place a meta-tile at a cell, as picking it and clicking does. */
@@ -111,6 +113,8 @@ export interface VueEditorState {
   tiles?: number
   /** The map editor: the tileset it draws with. */
   tileset?: string
+  /** The screen editor: its source picture decoded (size), or why not. */
+  source?: { width?: number; height?: number; error?: string | null }
   /** The pose editor: 'anim' or 'metatiles', and how many poses. */
   poseKind?: string
   frames?: number

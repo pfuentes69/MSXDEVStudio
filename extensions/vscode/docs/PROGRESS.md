@@ -6,7 +6,7 @@ session.
 
 ## Current status
 
-**Milestone M1: approved by the owner on 2 December.** All eight acceptance
+**Milestone M1: approved by the owner on 2 December. R2 (every desktop editor in VS Code) complete the same day.** All eight acceptance
 items pass, including the owner's manual checks under item 2. R3
 (`emulator_wait`) is done.
 The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
@@ -88,9 +88,14 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
     (webview, provider, operation protocol, coordinator); MCP writes through
     a small `DocumentService`; the desktop editors' messages are validated
     (zod), which caught a dropped-message bug at once. 50/50 twice.
-18. **Next: R2 step 6**, the remaining single-file editors (sound effects,
-    music, screens, worlds, software sprites) and the bitmap tileset and
-    meta-tile pair.
+18. ~~R2 step 6~~ Done 2 December: every desktop resource editor runs in
+    VS Code (sfx, music, screen, world, software sprites, bitmap tiles and
+    meta-tiles added); `fs:readBinary` answered, as an ArrayBuffer (a Buffer
+    arrived as JSON and the screen's PNG did not decode). 57/57 twice.
+    **R2 is complete.**
+19. **Next (owner to choose):** the MVP items R2 leaves
+    (R2-CROSS-FILE-DESIGN.md section 9), an upstream PR of the shared-code
+    improvements (UPSTREAM-ISSUES.md), or a visual check of the editors.
 
 ## Blockers
 
@@ -267,3 +272,8 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   without a payload being dropped. Integration 50/50 twice, renderer
   413/413. Upstream check (owner's instruction): no reportable upstream bug
   yet — see UPSTREAM-ISSUES.md.
+- **2026-12-02 (session 2, R2 step 6):** The last seven editors: one generic
+  entry plus a ten-line entry each; sessions on markClean and the undo route.
+  Found: `fs:readBinary` unanswered, then a Node Buffer arriving as JSON (the
+  screen's PNG did not decode) — returned as an ArrayBuffer, with a test that
+  decodes it. Integration 57/57 twice, renderer 413/413. R2 complete.

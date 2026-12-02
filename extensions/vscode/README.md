@@ -12,15 +12,14 @@ is built is in [docs/PLAN.md](docs/PLAN.md).
 
 ## What it does
 
-- **Editors.** Sprite sheets (`*.sprites.json`), tilesets (`*.tiles.json`),
-  maps (`*.map.json`), animated tiles (`*.anim-tiles.json`) and pattern
-  meta-tiles (`*.meta-tiles.json`) open in the desktop app's own editors
-  (MSX Sprites / Tileset / Map / Poses). The VS Code
-  text document is the only copy of the data. Edits reach every view of a
-  file, also in split views and beside the JSON text. Undo, redo, save,
-  revert and changes made outside VS Code all work through VS Code's own
-  document handling, and a change that touches several files is one undo
-  step.
+- **Editors.** Every resource opens in the desktop app's own editor: sprite
+  sheets, software sprites, tilesets, bitmap tilesets, maps, animated tiles,
+  pattern and bitmap meta-tiles, screens, worlds, sound effects and music.
+  The VS Code text document is the only copy of the data. Edits reach every
+  view of a file, also in split views, in other editors that use it (a map
+  and its tileset), and beside the JSON text. Undo, redo, save, revert and
+  changes made outside VS Code all work through VS Code's own document
+  handling, and a change that touches several files is one undo step.
 - **Build.** Export resources, Build, Rebuild, Clean and Cancel, as commands
   and as tasks of type `msxdevstudio`. Unsaved project files are saved before a
   build. The build fails if a resource fails to export, even when MSXgl itself
@@ -119,15 +118,15 @@ When you run `claude -p` from a script, close its standard input
 
 ## Limitations
 
-- **Four editors so far.** The desktop's sprite, tileset, map and pose
-  editors ([docs/R1-VUE-SPIKE.md](docs/R1-VUE-SPIKE.md),
+- **The desktop editors, in webviews** ([docs/R1-VUE-SPIKE.md](docs/R1-VUE-SPIKE.md),
   [docs/R2-CROSS-FILE-DESIGN.md](docs/R2-CROSS-FILE-DESIGN.md)). Their
   questions (renumber this map? delete these tiles?) appear as VS Code
   dialogs, and their toolbar Undo/Redo are VS Code's undo and redo (always
   enabled). While a file's JSON text does not parse, its editor shows the
-  last valid version, says so, and changes nothing. Screens, software
-  sprites, bitmap tilesets and meta-tiles, worlds, sound effects and music
-  open as JSON text for now.
+  last valid version, says so, and changes nothing. A tab that is hidden is
+  rebuilt when shown again (VS Code frees hidden webviews); what it held was
+  in the document, so nothing is lost. The desktop's Resources panel and its
+  New-resource flows are not in VS Code.
 - **macOS needs native tools.** See Requirements. On macOS, `imgRules`
   (MSXimg), DSK targets (msxtar) and the generated `build.sh` launchers do not
   work. ROM projects do not need them.

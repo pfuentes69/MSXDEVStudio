@@ -56,6 +56,7 @@ import { defaultExport, type ExportBlock } from '../../../../shared/msx/resource
 import type { ImportResult } from '../../composables/useImageImport'
 import { useTabsStore } from '../../stores/tabsStore'
 import { useTilesetStore } from '../../stores/tilesetStore'
+import { undoRoute } from '../undo-route'
 
 export interface BitmapTileSession {
   path: string
@@ -177,7 +178,10 @@ export function commit(session: BitmapTileSession, next: BitmapTilesDoc): void {
   markDirty(session)
 }
 
+/** The tab's own Undo (button and keyboard); a host that owns the history takes it instead (`undo-route.ts`). */
 export function undo(session: BitmapTileSession): void {
+  const route = undoRoute()
+  if (route) return route.undo(session.path)
   session.preview = null
   session.history = undoHistory(session.history)
   clampSelection(session)
@@ -186,6 +190,8 @@ export function undo(session: BitmapTileSession): void {
 }
 
 export function redo(session: BitmapTileSession): void {
+  const route = undoRoute()
+  if (route) return route.redo(session.path)
   session.preview = null
   session.history = redoHistory(session.history)
   clampSelection(session)
@@ -193,8 +199,8 @@ export function redo(session: BitmapTileSession): void {
   markDirty(session)
 }
 
-export const canUndo = (session: BitmapTileSession): boolean => historyCanUndo(session.history)
-export const canRedo = (session: BitmapTileSession): boolean => historyCanRedo(session.history)
+export const canUndo = (session: BitmapTileSession): boolean => undoRoute()?.canUndo(session.path) ?? historyCanUndo(session.history)
+export const canRedo = (session: BitmapTileSession): boolean => undoRoute()?.canRedo(session.path) ?? historyCanRedo(session.history)
 
 function clampSelection(session: BitmapTileSession): void {
   session.selected = Math.max(0, Math.min(doc(session).count - 1, session.selected))
