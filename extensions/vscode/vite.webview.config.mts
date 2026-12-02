@@ -49,7 +49,8 @@ export default defineConfig({
       // One entry per editor; what they share (Vue, Pinia, the stores) lands in chunks/.
       input: {
         sprite: resolve(__dirname, 'src/webview-vue/sprite.ts'),
-        tiles: resolve(__dirname, 'src/webview-vue/tiles.ts')
+        tiles: resolve(__dirname, 'src/webview-vue/tiles.ts'),
+        map: resolve(__dirname, 'src/webview-vue/map.ts')
       },
       output: {
         format: 'es',

@@ -12,7 +12,7 @@
 import { watch } from 'vue'
 import { useTilesetStore } from '../../../../src/renderer/src/stores/tilesetStore'
 import TileEditorTab from '../../../../src/renderer/src/editors/tile/TileEditorTab.vue'
-import { beginStroke, endStroke, paint, redo, saveSession, tileSession, undo, type TileSession } from '../../../../src/renderer/src/editors/tile/session'
+import { beginStroke, endStroke, paint, redo, reorder, saveSession, tileSession, undo, type TileSession } from '../../../../src/renderer/src/editors/tile/session'
 import type { HostToVue, VueEditorState } from '../core/vue-protocol'
 import { commonState, mountEditor, post } from './common'
 
@@ -40,6 +40,7 @@ async function main(): Promise<void> {
       paint(session, [{ x: message.x, y: message.y }], message.role ?? 'fg')
       endStroke(session, 'pencil')
     }
+    if (message.op === 'reorder') reorder(session, message.from, message.to)
     post({ type: 'state', state: stateOf(session) })
   }
 

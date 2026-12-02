@@ -34,7 +34,13 @@ export type HostToVue =
   | { type: 'response'; id: number; ok: true; value: unknown }
   | { type: 'response'; id: number; ok: false; error: string }
   /** Test hooks (integration tests only): act on the editor's own session. */
-  | { type: 'test'; op: 'paint'; x: number; y: number; role?: 'fg' | 'bg' }
+  | { type: 'test'; op: 'paint'; x: number; y: number; role?: 'fg' | 'bg'; write?: 'fork' | 'edit' }
+  /** The map editor: set one cell of layer 0 (a change to the map alone). */
+  | { type: 'test'; op: 'setCell'; x: number; y: number; tile: number }
+  /** Calls `window.confirm`, as the desktop editors do, and reports what came back. */
+  | { type: 'test'; op: 'confirmProbe' }
+  /** The tileset editor: move tile `from` to `to`, as dragging it in the grid does. */
+  | { type: 'test'; op: 'reorder'; from: number; to: number }
   | { type: 'test'; op: 'state' }
   /** The editor's own save (`saveSession`), as its Save button runs it. */
   | { type: 'test'; op: 'save' }
@@ -60,10 +66,9 @@ export type VueToHost =
   /**
    * One gesture: every file it changed, serialized as a desktop save would
    * write it, each with the sequence number of the text it was based on (null
-   * for a file the webview never read, which must not exist yet). `save`: the
-   * editor's own Save, so save its document once applied.
+   * for a file the webview never read, which must not exist yet).
    */
-  | { type: 'edit'; files: EditedFile[]; save: boolean }
+  | { type: 'edit'; files: EditedFile[] }
   /** The editor's own Undo/Redo button: run VS Code's, on this document (the history is VS Code's). */
   | { type: 'undo' }
   | { type: 'redo' }
@@ -77,6 +82,12 @@ export interface EditedFile {
   path: string
   text: string
   base: number | null
+  /**
+   * The desktop *wrote* this file (`fs:write`): apply it, then save the
+   * document, as the desktop's write lands on disk. A file an editor only
+   * marked dirty stays an unsaved edit. Either way it is one undo step.
+   */
+  save: boolean
 }
 
 export interface VueEditorState {
@@ -86,12 +97,20 @@ export interface VueEditorState {
   text: string
   /** The sprite editor: characters in the sheet. */
   sprites?: number
-  /** The tileset editor: tiles in the set. */
+  /** The tileset editor: tiles in the set; the map editor: tiles in its tileset. */
   tiles?: number
+  /** The map editor: the tileset it draws with. */
+  tileset?: string
+  /** The map editor: its tileset as it holds it, serialized. */
+  tilesetText?: string
+  /** The map editor: cells of layer 0 naming a tile its tileset does not have. */
+  dangling?: number
   /** Channels the editor called that nothing answered, in order of first use. */
   unsupported: string[]
   /** Why the editor's own file cannot be shown as it stands (its text does not parse), or null. */
   fileProblem?: string | null
+  /** What the last `confirmProbe` got from `window.confirm`, and how long it took. */
+  confirmProbe?: { result: boolean; ms: number }
   /** The last refusal the host sent, if any. */
   lastRefusal?: string
   /** What the last `readOther` test read. */

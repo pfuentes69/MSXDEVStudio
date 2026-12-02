@@ -73,9 +73,13 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 13. ~~R2 step 2~~ Done 2 December: the desktop tileset editor is the
     default for `*.tiles.json` (the M1 canvas one stays as an option); 10
     M1-B tests ported; broken JSON now refused and shown. 48/48.
-14. **Next: R2 step 3**, the desktop map editor with its tileset in another
-    tab: fork and edit-in-place as one undo step, and the host renumbering
-    open maps on a reorder (D9). The remaining M1-B map tests port there.
+14. ~~R2 step 3~~ Done 2 December: the desktop map editor is the default
+    for `*.map.json`; fork, edit in place, split undo, and D9 (a reorder
+    renumbers every open map in the same undo step) all proven; `fs:write`
+    now means write-and-save; the map saves its tileset. 57 passing.
+15. **Decision needed (owner): desktop dialogs in a webview.**
+    `window.confirm` returns false unasked (23 calls in the editors). One
+    test is pending it. See R2-CROSS-FILE-DESIGN.md, step 3.
 
 ## Blockers
 
@@ -159,7 +163,7 @@ cd extensions/vscode
 npm install                                   # if node_modules is missing
 sh scripts/build-native-tools.sh ~/Development/MSX/MSXgl   # if .native/bin/MSXhex is missing
 npm run typecheck && npm test                 # unit tests, including real native builds
-node esbuild.mjs --tests && node dist-test/run-integration.js   # 24 EDH tests (opens a VS Code window)
+caffeinate -d -i npm run test:integration    # EDH tests (opens a VS Code window; keep the display awake and leave the machine alone)
 npm run package                               # VSIX
 
 # Clean-profile instance for the agent demo (MCP on 127.0.0.1:47813):
@@ -233,3 +237,9 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   Tileset store registered for the bridge; tile session on the undo route;
   glue split into `common.ts` + one entry per editor. Integration 48/48,
   renderer 409/409, root check clean.
+- **2026-12-02 (session 2, R2 step 3):** Desktop map editor in VS Code with
+  its tileset in another tab. Fork and edit-in-place one undo step; D9
+  renumbers open maps in the same edit. Found: write-means-save, pair save
+  via the host, "open" = shown in a tab, and `window.confirm` returning false
+  in webviews (decision needed). Integration 57 passing + 1 pending (twice),
+  renderer 410/410, root check clean.

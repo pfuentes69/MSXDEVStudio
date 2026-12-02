@@ -36,13 +36,13 @@
       },
       {
         "viewType": "msxdevstudio.map",
-        "displayName": "MSX Map (prototype)",
+        "displayName": "MSX Map (M1 canvas prototype)",
         "selector": [
           {
             "filenamePattern": "*.map.json"
           }
         ],
-        "priority": "default"
+        "priority": "option"
       },
       {
         "viewType": "msxdevstudio.spritesVue",
@@ -60,6 +60,16 @@
         "selector": [
           {
             "filenamePattern": "*.tiles.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.mapVue",
+        "displayName": "MSX Map (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.map.json"
           }
         ],
         "priority": "default"

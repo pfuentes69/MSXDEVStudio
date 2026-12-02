@@ -23,7 +23,7 @@ import type { Operation } from '../../src/core/operations'
 import type { ViewSnapshot } from '../../src/core/protocol'
 import type { ExtensionApi } from '../../src/extension'
 import type { View } from '../../src/host/coordinator'
-import { SPRITES_VUE_VIEW_TYPE, TILES_VUE_VIEW_TYPE } from '../../src/host/vue-editors'
+import { MAP_VUE_VIEW_TYPE, SPRITES_VUE_VIEW_TYPE, TILES_VUE_VIEW_TYPE } from '../../src/host/vue-editors'
 import type { VueEditorState } from '../../src/core/vue-protocol'
 import type { SpritesDoc } from '../../../../src/shared/msx/sprite'
 import { parseResource, serializeResource } from '../../../../src/shared/msx/resource'
@@ -795,6 +795,8 @@ export function defineTests(): void {
     it("the editor's own Undo button is VS Code's undo", async () => {
       await vue().nextState(TILES, { type: 'test', op: 'undoButton' })
       await until(() => doc(TILES).getText() === opened, 'the Undo button to undo the stroke')
+      // The editor reloads 80 ms after an outside change; the next test paints on what it shows.
+      await until(async () => (await ask()).text === first.text, 'the editor to show the undone tileset')
     })
 
     it('a second view of the same tileset (split) follows the first', async () => {
@@ -869,6 +871,189 @@ export function defineTests(): void {
       await focus(TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
       const reopened = await stateWhere((state) => !state.loading, 'the editor to reopen')
       assert.equal(reopened.text, first.text)
+    })
+  })
+
+  describe('R2 step 3: the desktop map editor with its tileset in another tab', () => {
+    const BACKGROUND = vscode.Uri.file(join(WS, 'res/background.map.json'))
+    const originals = new Map<string, string>()
+    let tilesFirst: VueEditorState
+    let mapFirst: VueEditorState
+    const vue = (): ExtensionApi['vueEditors'] => api.vueEditors
+    const ask = (uri: vscode.Uri): Promise<VueEditorState> => vue().nextState(uri, { type: 'test', op: 'state' })
+    const settleOn = (uri: vscode.Uri, test: (state: VueEditorState) => boolean, what: string): Promise<VueEditorState> =>
+      until(async () => {
+        // A view that VS Code has not created yet is simply not there yet.
+        if (!vue().viewsOf(uri)) return null
+        const state = await ask(uri)
+        return test(state) ? state : null
+      }, what, 20000)
+    const json = <T>(uri: vscode.Uri): T => JSON.parse(doc(uri).getText()) as T
+    const mapCells = (uri: vscode.Uri): number[] => json<MapDoc>(uri).layers[0].data
+    /** A role that changes pixel (0,0) of tile `index`: paper over ink, ink over paper. */
+    const roleFor = (index: number): 'fg' | 'bg' => ((json<TilesDoc>(TILES).tiles[index].pattern[0] & 0x80) ? 'bg' : 'fg')
+    /**
+     * Puts the three files back, on disk and in VS Code, without touching the
+     * UI: an editor shown, reverted and closed as the "active" one closes
+     * whichever tab happens to be active when focus does not move.
+     */
+    const restoreAll = async (): Promise<void> => {
+      for (const uri of [TILES, MAP, BACKGROUND]) {
+        const original = originals.get(uri.fsPath)!
+        const open = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString())
+        if (!open) {
+          if (disk(uri) !== original) writeFileSync(uri.fsPath, original)
+          continue
+        }
+        if (open.getText() !== original) {
+          const edit = new vscode.WorkspaceEdit()
+          edit.replace(uri, new vscode.Range(open.positionAt(0), open.positionAt(open.getText().length)), original)
+          assert.ok(await vscode.workspace.applyEdit(edit))
+        }
+        if (open.isDirty) await open.save()
+        if (disk(uri) !== original) writeFileSync(uri.fsPath, original)
+      }
+      // Only the tabs that are open: a test may have closed one.
+      if (vue().viewsOf(TILES)) await settleOn(TILES, (state) => state.text === tilesFirst.text, 'the tileset tab to show the restored file')
+      if (vue().viewsOf(MAP)) await settleOn(MAP, (state) => state.text === mapFirst.text && state.tilesetText === tilesFirst.text, 'the map tab to show the restored files')
+    }
+
+    before(async () => {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+      for (const uri of [TILES, MAP, BACKGROUND]) originals.set(uri.fsPath, disk(uri))
+      await vscode.commands.executeCommand('vscode.openWith', TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      await vscode.commands.executeCommand('vscode.openWith', MAP, MAP_VUE_VIEW_TYPE, vscode.ViewColumn.Two)
+      tilesFirst = await settleOn(TILES, (state) => !state.loading, 'the tileset tab to load')
+      mapFirst = await settleOn(MAP, (state) => !state.loading && Boolean(state.tilesetText), 'the map tab to load with its tileset')
+    })
+
+    after(async () => {
+      await restoreAll()
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+    })
+
+    it("a desktop confirm() in a webview returns false at once, showing nothing (the sandbox has no allow-modals)", async () => {
+      const state = await vue().nextState(MAP, { type: 'test', op: 'confirmProbe' })
+      record('R2s3.confirm', state.confirmProbe)
+      assert.equal(state.confirmProbe?.result, false)
+    })
+
+    it('the map opens with its tileset, read through the bridge', () => {
+      assert.equal(mapFirst.error, null)
+      assert.equal(mapFirst.tileset, 'res/tiles.tiles.json')
+      assert.equal(mapFirst.tiles, json<TilesDoc>(TILES).count)
+      assert.equal(mapFirst.tilesetText, tilesFirst.text, 'the same tileset the tileset tab shows')
+      assert.equal(mapFirst.dangling, 0)
+      record('R2s3.open', { tiles: mapFirst.tiles, unsupported: [...tilesFirst.unsupported, ...mapFirst.unsupported] })
+    })
+
+    it('a stroke in the tileset tab reaches the map tab', async () => {
+      const painted = await vue().nextState(TILES, { type: 'test', op: 'paint', x: 0, y: 0, role: roleFor(0) })
+      await settleOn(MAP, (state) => state.tilesetText === painted.text, 'the map tab to draw with the changed tileset')
+      await restoreAll()
+    })
+
+    it('a fork from the map tab is one edit across the map and its tileset, and one undo reverts both', async () => {
+      const tilesBefore = doc(TILES).getText()
+      const mapBefore = doc(MAP).getText()
+      const count = json<TilesDoc>(TILES).count
+      await vue().nextState(MAP, { type: 'test', op: 'paint', x: 0, y: 0, role: roleFor(mapCells(MAP)[0]), write: 'fork' })
+      await until(() => json<TilesDoc>(TILES).count === count + 1 && doc(MAP).getText() !== mapBefore, 'the fork to reach both documents')
+      assert.equal(mapCells(MAP)[0], count, 'the cell points at the new tile')
+      await settleOn(TILES, (state) => state.tiles === count + 1, 'the tileset tab to show the new tile')
+      await focus(MAP, MAP_VUE_VIEW_TYPE, vscode.ViewColumn.Two)
+      await vscode.commands.executeCommand('undo')
+      await until(() => doc(TILES).getText() === tilesBefore && doc(MAP).getText() === mapBefore, 'one undo to revert both files')
+      await settleOn(TILES, (state) => state.tiles === count, 'the tileset tab to follow the undo')
+      record('R2s3.fork', { newTile: count, oneUndo: true })
+    })
+
+    it('an edit in place from the map changes only the tileset, and every view follows', async () => {
+      const tilesBefore = doc(TILES).getText()
+      const mapBefore = json<MapDoc>(MAP)
+      await vue().nextState(MAP, { type: 'test', op: 'paint', x: 0, y: 0, role: roleFor(mapCells(MAP)[0]), write: 'edit' })
+      await until(() => doc(TILES).getText() !== tilesBefore, 'the edit to reach the tileset')
+      // The map's text may change once — its first edit writes it in the form a
+      // desktop save does (M1 finding 3) — but nothing it says moves.
+      assert.deepEqual(json<MapDoc>(MAP).layers.map((layer) => layer.data), mapBefore.layers.map((layer) => layer.data), 'no cell of the map changed')
+      assert.equal(json<MapDoc>(MAP).tileset, mapBefore.tileset)
+      const edited = doc(TILES).getText()
+      await settleOn(TILES, (state) => state.text === edited, 'the tileset tab to show the edited tile')
+      await focus(MAP, MAP_VUE_VIEW_TYPE, vscode.ViewColumn.Two)
+      await vscode.commands.executeCommand('undo')
+      await until(() => doc(TILES).getText() === tilesBefore, 'undo from the map tab')
+      await restoreAll()
+    })
+
+    it("undoing only the tileset's half of a fork leaves cells the map reports as missing", async () => {
+      const count = json<TilesDoc>(TILES).count
+      await vue().nextState(MAP, { type: 'test', op: 'paint', x: 0, y: 0, role: roleFor(mapCells(MAP)[0]), write: 'fork' })
+      await until(() => json<TilesDoc>(TILES).count === count + 1, 'the fork')
+      // A change to the map alone after the fork: VS Code can no longer undo the fork in both files.
+      await vue().nextState(MAP, { type: 'test', op: 'setCell', x: 5, y: 0, tile: 3 })
+      await until(() => mapCells(MAP)[5] === 3, 'the map-only edit')
+      await focus(TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      await vscode.commands.executeCommand('undo')
+      await until(() => json<TilesDoc>(TILES).count === count, "the tileset's half to be undone")
+      assert.equal(mapCells(MAP)[0], count, 'the map still points at the forked tile')
+      const reported = await settleOn(MAP, (state) => (state.dangling ?? 0) > 0, 'the map tab to report the missing tile')
+      record('R2s3.splitUndo', { dangling: reported.dangling })
+      await restoreAll()
+    })
+
+    it('a reorder in the tileset tab renumbers every open map in the same edit, and one undo reverts all', async () => {
+      await vscode.window.showTextDocument(BACKGROUND, { preview: false, viewColumn: vscode.ViewColumn.Three, preserveFocus: true })
+      const before = new Map([TILES, MAP, BACKGROUND].map((uri) => [uri.toString(), doc(uri).getText()]))
+      const level35 = mapCells(MAP).filter((tile) => tile === 35).length
+      const background36 = mapCells(BACKGROUND).filter((tile) => tile === 36).length
+      // Moving 35 to 36 swaps them: the level map's 35s become 36, the background's 36s become 35.
+      await vue().nextState(TILES, { type: 'test', op: 'reorder', from: 35, to: 36 })
+      await until(() => [TILES, MAP, BACKGROUND].every((uri) => doc(uri).getText() !== before.get(uri.toString())), 'the reorder to reach all three files')
+      // The level map uses no 36 of its own, so its 36s are exactly its old 35s.
+      assert.equal(mapCells(MAP).filter((tile) => tile === 36).length, level35)
+      assert.equal(mapCells(MAP).filter((tile) => tile === 35).length, 0, "no level cell still names the old 35")
+      assert.equal(mapCells(BACKGROUND).filter((tile) => tile === 35).length, background36, 'the background map followed')
+      const log = json<{ reorderLog: { at: number }[] }>(TILES).reorderLog
+      assert.equal(json<{ tilesetReorderSeen: number }>(MAP).tilesetReorderSeen, log.at(-1)!.at, 'the map is stamped with the reorder it has seen')
+      await settleOn(MAP, (state) => state.text === doc(MAP).getText(), 'the map tab to show the renumbered map')
+      await focus(TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      await vscode.commands.executeCommand('undo')
+      await until(() => [TILES, MAP, BACKGROUND].every((uri) => doc(uri).getText() === before.get(uri.toString())), 'one undo to revert the tileset and both maps')
+      record('R2s3.reorder', { levelCellsMoved: level35, backgroundCellsMoved: background36, oneUndo: true })
+      await restoreAll()
+    })
+
+    it('a map that is closed is not touched by a reorder', async () => {
+      // Close the map's own tab(s): group numbers shift as tabs come and go.
+      const mapTabs = vscode.window.tabGroups.all.flatMap((group) => group.tabs).filter((tab) => (tab.input as { uri?: vscode.Uri } | undefined)?.uri?.toString() === MAP.toString())
+      await vscode.window.tabGroups.close(mapTabs)
+      await until(() => vue().viewsOf(MAP) === 0, 'the map tab to close')
+      const mapOnDisk = disk(MAP)
+      await vue().nextState(TILES, { type: 'test', op: 'reorder', from: 35, to: 36 })
+      await until(() => (json<{ reorderLog: unknown[] }>(TILES).reorderLog?.length ?? 0) > 1, 'the reorder')
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      const lingering = vscode.workspace.textDocuments.find((d) => d.uri.toString() === MAP.toString())
+      assert.ok(!lingering || lingering.getText() === mapOnDisk, 'the closed map is not renumbered behind the user')
+      assert.equal(disk(MAP), mapOnDisk)
+      await restoreAll()
+      await vscode.commands.executeCommand('vscode.openWith', MAP, MAP_VUE_VIEW_TYPE, vscode.ViewColumn.Two)
+      await settleOn(MAP, (state) => !state.loading && state.text === mapFirst.text, 'the map tab to reopen')
+    })
+
+    // Pending the owner's decision on desktop dialogs: the map asks with
+    // window.confirm before it replays, and in a webview that returns false.
+    it.skip('a closed map replays the reorder when it opens (needs a dialog seam)', () => undefined)
+
+    it("the map's own Save writes the map and its tileset together", async () => {
+      const count = json<TilesDoc>(TILES).count
+      await vue().nextState(MAP, { type: 'test', op: 'paint', x: 0, y: 0, role: roleFor(mapCells(MAP)[0]), write: 'fork' })
+      await until(() => json<TilesDoc>(TILES).count === count + 1 && doc(MAP).isDirty && doc(TILES).isDirty, 'an unsaved fork')
+      await vue().nextState(MAP, { type: 'test', op: 'save' })
+      await until(() => !doc(MAP).isDirty && !doc(TILES).isDirty, 'both files saved')
+      assert.equal(disk(MAP), doc(MAP).getText())
+      assert.equal(disk(TILES), doc(TILES).getText())
+      record('R2s3.pairSave', { saved: true })
+      await restoreAll()
     })
   })
 }

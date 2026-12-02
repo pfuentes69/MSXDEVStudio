@@ -23,18 +23,23 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, join, normalize, relative } from 'node:path'
 import { findResourceFiles } from '../../../../src/main/services/resources'
-import { parseResource, resourceKindOf } from '../../../../src/shared/msx/resource'
+import { parseResource, resourceKindOf, serializeResource } from '../../../../src/shared/msx/resource'
+import { normalizeMap, type MapDoc } from '../../../../src/shared/msx/map'
+import { replayReorders, samePath } from '../../../../src/shared/map-editor'
+import type { TilesReorderEvent } from '../../../../src/shared/tile-editor'
 import type { EditedFile, HostToVue, VueEditorState, VueToHost } from '../core/vue-protocol'
 import type { BuildController } from './build'
 import type { ProjectService } from './project'
 
 export const SPRITES_VUE_VIEW_TYPE = 'msxdevstudio.spritesVue'
 export const TILES_VUE_VIEW_TYPE = 'msxdevstudio.tilesVue'
+export const MAP_VUE_VIEW_TYPE = 'msxdevstudio.mapVue'
 
 /** Each desktop editor this host serves: its view type and the webview entry (`dist/vue/<entry>.js`). */
 const EDITORS = [
   { viewType: SPRITES_VUE_VIEW_TYPE, entry: 'sprite' },
-  { viewType: TILES_VUE_VIEW_TYPE, entry: 'tiles' }
+  { viewType: TILES_VUE_VIEW_TYPE, entry: 'tiles' },
+  { viewType: MAP_VUE_VIEW_TYPE, entry: 'map' }
 ] as const
 
 interface Attached {
@@ -46,6 +51,8 @@ interface Attached {
    * core/vue-protocol.ts). Its keys are the files it is sent `changed` for.
    */
   known: Map<string, { text: string; seq: number }>
+  /** Files this webview changed since it last saved its own document (see `applyEdit`). */
+  touched: Set<string>
   state: VueEditorState | null
   stateWaiters: ((state: VueEditorState) => void)[]
 }
@@ -81,7 +88,7 @@ export class VueEditorHost implements vscode.Disposable {
     const root = vscode.Uri.joinPath(this.extensionUri, 'dist', 'vue')
     panel.webview.options = { enableScripts: true, localResourceRoots: [root] }
     panel.webview.html = pageHtml(panel.webview, root, entry)
-    const view: Attached = { document, panel, known: new Map(), state: null, stateWaiters: [] }
+    const view: Attached = { document, panel, known: new Map(), touched: new Set(), state: null, stateWaiters: [] }
     this.attached.add(view)
     panel.onDidDispose(() => this.attached.delete(view))
     panel.webview.onDidReceiveMessage((message: VueToHost) => void this.received(view, message))
@@ -131,8 +138,7 @@ export class VueEditorHost implements vscode.Disposable {
         return
       }
       case 'edit':
-        if (message.files.length) await this.applyEdit(entry, message.files)
-        if (message.save) await entry.document.save()
+        await this.applyEdit(entry, message.files)
         return
       case 'undo':
       case 'redo':
@@ -252,11 +258,90 @@ export class VueEditorHost implements vscode.Disposable {
       }
       entry.known.set(file.path, { text: file.text, seq: file.base === null ? 0 : file.base + 1 })
     }
-    if (edit.size === 0) return
-    if (!(await vscode.workspace.applyEdit(edit))) {
+    await this.addConsequences(edit, files)
+    if (edit.size > 0 && !(await vscode.workspace.applyEdit(edit))) {
       entry.known.clear()
       for (const [path, held] of before) entry.known.set(path, held)
       this.refuse(entry, files, 'VS Code did not apply the edit')
+      return
+    }
+    // A write lands on disk, as it does on the desktop.
+    const own = this.pathOf(entry.document.uri)
+    for (const file of files) {
+      if (file.save) {
+        const document = this.openDocument(this.uriOf(file.path))
+        if (document?.isDirty) await document.save()
+      } else {
+        entry.touched.add(file.path)
+      }
+    }
+    // An editor's own Save also saves what it changed in other files and left
+    // unsaved — a map's tileset, after a fork. The desktop's map saves its
+    // tileset with it only when the store says it is dirty, and here the
+    // store is clean once VS Code holds the change, so the pair is saved here.
+    if (files.some((file) => file.save && file.path === own)) {
+      for (const path of entry.touched) {
+        const document = this.openDocument(this.uriOf(path))
+        if (document?.isDirty) await document.save()
+      }
+      entry.touched.clear()
+    }
+  }
+
+  /**
+   * D9: what other tabs must follow, computed here and put in the same edit.
+   *
+   * A tileset in the batch whose reorder log has entries a map has not seen —
+   * tiles were deleted or reordered — renumbers every *open* map (shown in a tab) drawn with it
+   * (`replayReorders`, the desktop's own replay, which also moves the map's
+   * `tilesetReorderSeen` stamp), so one undo reverts the tileset and its maps
+   * together. The stamp makes it idempotent: a map the gesture already
+   * renumbered (the map tab that started it) has nothing pending. Closed maps
+   * are left alone, as on the desktop: they replay the log when opened, and
+   * the exporter replays it before every export. A map with no stamp is left
+   * alone too: whether it has seen the log is the user's to say, and its
+   * editor asks when it opens.
+   */
+  private async addConsequences(edit: vscode.WorkspaceEdit, files: EditedFile[]): Promise<void> {
+    const inBatch = new Set(files.map((file) => file.path))
+    for (const file of files) {
+      const kind = resourceKindOf(file.path)
+      if (kind !== 'tiles' && kind !== 'btiles') continue
+      let log: TilesReorderEvent[]
+      try {
+        const raw = JSON.parse(file.text) as { reorderLog?: TilesReorderEvent[] }
+        log = Array.isArray(raw.reorderLog) ? raw.reorderLog : []
+      } catch {
+        continue
+      }
+      if (!log.length) continue
+      // Open means shown in a tab. VS Code keeps a document loaded for a while
+      // after its tab closes, and renumbering that one would leave a dirty map
+      // nobody is looking at; it replays the log when it opens, like any closed map.
+      const shown = new Set(
+        vscode.window.tabGroups.all
+          .flatMap((group) => group.tabs)
+          .map((tab) => (tab.input instanceof vscode.TabInputText || tab.input instanceof vscode.TabInputCustom ? tab.input.uri.toString() : null))
+          .filter((uri): uri is string => uri !== null)
+      )
+      for (const document of vscode.workspace.textDocuments) {
+        if (document.uri.scheme !== 'file' || !document.uri.fsPath.endsWith('.map.json') || !shown.has(document.uri.toString())) continue
+        const path = this.pathOf(document.uri)
+        if (inBatch.has(path) || path.startsWith('..')) continue
+        let raw: MapDoc & { tilesetReorderSeen?: number }
+        try {
+          raw = JSON.parse(document.getText()) as MapDoc & { tilesetReorderSeen?: number }
+        } catch {
+          continue
+        }
+        if (typeof raw.tilesetReorderSeen !== 'number' || !samePath(raw.tileset ?? '', file.path)) continue
+        const replayed = replayReorders(normalizeMap(raw), log, raw.tilesetReorderSeen)
+        if (!replayed.applied) continue
+        const content = { ...replayed.doc, tilesetReorderSeen: replayed.seenAt ?? raw.tilesetReorderSeen }
+        const text = serializeResource({ kind: 'map', doc: content as MapDoc })
+        edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), text)
+        this.log(`Vue editor: ${path} renumbered with ${file.path} (${replayed.applied} reorder${replayed.applied === 1 ? '' : 's'})`)
+      }
     }
   }
 

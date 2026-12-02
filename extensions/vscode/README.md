@@ -12,10 +12,10 @@ is built is in [docs/PLAN.md](docs/PLAN.md).
 
 ## What it does
 
-- **Editors.** Sprite sheets (`*.sprites.json`) and tilesets (`*.tiles.json`)
-  open in the desktop app's own editors (MSX Sprites / MSX Tileset). Maps
-  (`*.map.json`) open in a simpler canvas editor (MSX Map), and the M1 canvas
-  tileset editor is still available under Reopen Editor With…. The VS Code
+- **Editors.** Sprite sheets (`*.sprites.json`), tilesets (`*.tiles.json`)
+  and maps (`*.map.json`) open in the desktop app's own editors (MSX Sprites
+  / MSX Tileset / MSX Map). The M1 canvas tileset and map editors are still
+  available under Reopen Editor With…. The VS Code
   text document is the only copy of the data. Edits reach every view of a
   file, also in split views and beside the JSON text. Undo, redo, save,
   revert and changes made outside VS Code all work through VS Code's own
@@ -61,9 +61,10 @@ code --install-extension msxdevstudio-vscode-0.0.1.vsix
 ```
 
 To work on the extension itself, open `extensions/vscode` in VS Code and start
-the Extension Development Host. `npm run test:integration` runs the 24
+the Extension Development Host. `npm run test:integration` runs the
 integration tests in a separate VS Code window. `MSXDEVSTUDIO_GREP="M1-D"` runs
-one group of them.
+one group of them. On macOS run it as `caffeinate -d -i npm run test:integration`
+and leave the machine alone: VS Code's undo needs the test window focused.
 
 Then set, in user or workspace settings:
 
@@ -118,10 +119,13 @@ When you run `claude -p` from a script, close its standard input
 
 ## Limitations
 
-- **Three editors so far.** The desktop's sprite and tileset editors
+- **Three editors so far.** The desktop's sprite, tileset and map editors
   ([docs/R1-VUE-SPIKE.md](docs/R1-VUE-SPIKE.md),
-  [docs/R2-CROSS-FILE-DESIGN.md](docs/R2-CROSS-FILE-DESIGN.md)), and the M1
-  canvas map editor. Their toolbar Undo/Redo are VS Code's undo and redo, and
+  [docs/R2-CROSS-FILE-DESIGN.md](docs/R2-CROSS-FILE-DESIGN.md)).
+  **Their confirmation questions do not appear**: a webview cannot show
+  `window.confirm`, which answers "no" by itself. A map opened after its
+  tileset was reorganized is therefore not renumbered on open (the build
+  still replays the log). Their toolbar Undo/Redo are VS Code's undo and redo, and
   are always enabled. The sprite list's sheet import imports into the open
   file only (the desktop's can pick any file). While a file's JSON text does
   not parse, its editor shows the last valid version, says so, and changes

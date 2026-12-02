@@ -10,12 +10,15 @@
  * - `fs:changed`: fired for a held file whenever the host reports a change this
  *   webview did not make, so the editor reloads through its existing
  *   outside-change path (`editors/external-changes.ts`).
- * - Writes: each `tabsStore.setDirty(path, true)` the glue reports, and each
- *   `fs:write` of another file, joins the current batch. At the end of the task
- *   — or of a `transaction` — the batch goes to the host as one edit, so one
- *   undo step across every file in it, and each document is marked clean here:
- *   its unsaved state is VS Code's now.
- * - `fs:write` of the editor's own file is its Save: the batch, then a save.
+ * - Changes: each `tabsStore.setDirty(path, true)` the glue reports, and each
+ *   `fs:write`, joins the current batch. At the end of the task — or of a
+ *   `transaction` — the batch goes to the host as one edit, so one undo step
+ *   across every file in it, and each document is marked clean here: its
+ *   unsaved state is VS Code's now.
+ * - A dirty mark is an unsaved edit. An `fs:write` is what it is on the
+ *   desktop, a write: the host applies it and then saves the document — the
+ *   editor's own Save, a map saving its tileset with it, meta removal
+ *   rewriting a closed map.
  *
  * Anything else is forwarded to the host, which answers what it can and
  * refuses the rest by name; refused channels are recorded.
@@ -43,9 +46,8 @@ let ownPath = ''
 const held = new Map<string, { text: string; seq: number }>()
 /** Paths an editor marked dirty in this task (or transaction), to serialize at the flush. */
 const dirty = new Set<string>()
-/** `fs:write`s of files waiting for the flush; they win over a serializer. */
+/** `fs:write`s of files waiting for the flush; they win over a serializer, and are saved. */
 const written = new Map<string, string>()
-let saveAfterFlush = false
 let flushQueued = false
 let transactions = 0
 let lastRefusal: string | undefined
@@ -117,17 +119,17 @@ function flush(): void {
     }
     for (const resource of resources) if (resource.markClean) cleaned.push(resource.markClean)
     const before = held.get(path)
-    if (before?.text === text) continue
-    files.push({ path, text, base: before?.seq ?? null })
-    // The host counts the same way: an accepted edit is the next number.
-    held.set(path, { text, seq: (before?.seq ?? 0) + (before ? 1 : 0) })
+    const save = written.has(path)
+    // Unchanged and not written: nothing to send. Unchanged but written: still a save.
+    if (before?.text === text && !save) continue
+    files.push({ path, text, base: before?.seq ?? null, save })
+    // The host counts the same way: a changed file is the next number, an unchanged one keeps its own.
+    if (before?.text !== text) held.set(path, { text, seq: (before?.seq ?? 0) + (before ? 1 : 0) })
   }
   dirty.clear()
   written.clear()
-  const save = saveAfterFlush
-  saveAfterFlush = false
   for (const markClean of cleaned) markClean()
-  if (files.length || save) post({ type: 'edit', files, save })
+  if (files.length) post({ type: 'edit', files })
 }
 
 function forward(channel: string, args: unknown): Promise<unknown> {
@@ -157,7 +159,6 @@ const api: WindowApi = {
     if (channel === 'fs:read' && path) return read(path) as Promise<IpcApi[K]['res']>
     if (channel === 'fs:write' && path) {
       written.set(path, (payload as { content: string }).content)
-      if (path === ownPath) saveAfterFlush = true
       queueFlush()
       return Promise.resolve(undefined as IpcApi[K]['res'])
     }

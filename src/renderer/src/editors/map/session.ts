@@ -145,6 +145,7 @@ import { useResourcesStore } from '../../stores/resourcesStore'
 import { useTabsStore } from '../../stores/tabsStore'
 import { useTilesetStore } from '../../stores/tilesetStore'
 import { watchResourceFile } from '../external-changes'
+import { undoRoute } from '../undo-route'
 
 /** `.map.json` carries the reorder-seen marker as an extra key `normalizeMap` ignores (see module header). */
 type SavedMap = MapDoc & { tilesetReorderSeen?: number }
@@ -372,7 +373,10 @@ export function mapSession(path: string): MapSession {
       return serializeResource({ kind: 'map', doc: content })
     },
     reload: () => void load(session),
-    isDirty: () => session.dirty
+    isDirty: () => session.dirty,
+    markClean: () => {
+      session.dirty = false
+    }
   })
   void load(session)
   return session
@@ -2796,12 +2800,20 @@ function swapTileEdits(session: MapSession, edits: TileEdit[] | undefined): Tile
   return displaced
 }
 
-/** Undo while something floats takes the float back, and nothing else: it was the last thing done. */
+/**
+ * Undo while something floats takes the float back, and nothing else: it was
+ * the last thing done, and it is not in the document. Otherwise a host that
+ * owns the history takes it (`undo-route.ts`): there a fork or an edit stroke
+ * is one undo step across the map and its tileset, so the slot-level guard
+ * below (`swapTileEdits`) is the host's to keep.
+ */
 export function undo(session: MapSession): void {
   if (session.float) {
     cancelFloat(session)
     return
   }
+  const route = undoRoute()
+  if (route) return route.undo(session.path)
   if (!canUndo(session.history)) return
   const leaving = session.history.present
   const displaced = swapTileEdits(session, leaving.tileEdits)
@@ -2816,7 +2828,10 @@ export function undo(session: MapSession): void {
 }
 
 export function redo(session: MapSession): void {
-  if (session.float || !canRedo(session.history)) return
+  if (session.float) return
+  const route = undoRoute()
+  if (route) return route.redo(session.path)
+  if (!canRedo(session.history)) return
   const entering = session.history.future[0]
   const displaced = swapTileEdits(session, entering.tileEdits)
   if (displaced === null) return
@@ -2828,6 +2843,17 @@ export function redo(session: MapSession): void {
 }
 
 export { canRedo, canUndo }
+
+/** Whether the tab's Undo button is enabled: a float to take back, the session's history, or the route's answer. */
+export function undoAvailable(session: MapSession): boolean {
+  if (session.float) return true
+  return undoRoute()?.canUndo(session.path) ?? canUndo(session.history)
+}
+
+export function redoAvailable(session: MapSession): boolean {
+  if (session.float) return false
+  return undoRoute()?.canRedo(session.path) ?? canRedo(session.history)
+}
 
 // ── placed meta-tiles ───────────────────────────────────────────────────────
 

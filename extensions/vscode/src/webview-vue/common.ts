@@ -121,8 +121,10 @@ export function colors(): VueEditorState['colors'] {
 }
 
 /** The parts of the reported state every editor has. */
-export function commonState(): Pick<VueEditorState, 'unsupported' | 'lastRefusal' | 'colors' | 'fileProblem'> {
-  return { unsupported: unsupportedChannels(), lastRefusal: lastRefusalReason(), colors: colors(), fileProblem: ownFileProblem.value }
+let confirmProbe: VueEditorState['confirmProbe']
+
+export function commonState(): Pick<VueEditorState, 'unsupported' | 'lastRefusal' | 'colors' | 'fileProblem' | 'confirmProbe'> {
+  return { unsupported: unsupportedChannels(), lastRefusal: lastRefusalReason(), colors: colors(), fileProblem: ownFileProblem.value, confirmProbe }
 }
 
 export interface Mounted {
@@ -147,7 +149,13 @@ export async function mountEditor(options: {
   routeUndoToVsCode()
   await allowResourceWorkers()
   const init = await installDocuments((message) => {
-    if (message.type === 'test') void options.onTest(message)
+    if (message.type !== 'test') return
+    if (message.op === 'confirmProbe') {
+      const started = Date.now()
+      const result = window.confirm('confirm probe (integration test)')
+      confirmProbe = { result, ms: Date.now() - started }
+    }
+    void options.onTest(message)
   })
   const pinia = createPinia()
   const extra = options.extra?.(pinia, init)

@@ -2,7 +2,8 @@
 
 Status: **approved by the owner on 2 December 2026**, including open
 questions 1, 2 and 5 below. Follows [R1-VUE-SPIKE.md](R1-VUE-SPIKE.md)
-section 6. **Steps 1 and 2 done** (section 8); step 3 next.
+section 6. **Steps 1–3 done** (section 8), with one test pending a
+decision on desktop dialogs (step 3, below).
 
 ## 1. The problem
 
@@ -290,3 +291,63 @@ disproven on the hardest pair of editors.
   disk change to a clean document, a disk change to a dirty one, and close
   and reopen. 48/48 overall. The three M1-B tests that need a map (render a
   map from its tileset, fork, split undo) and edit-in-place move to step 3.
+
+### Step 3: the desktop map editor with its tileset in another tab (done 2 December)
+
+The design holds on the hardest pair of editors. Each of these is an
+integration test in group "R2 step 3", with two Vue tabs open (tileset and
+map):
+
+| Claim | Result |
+| --- | --- |
+| The map opens with its tileset, read through the bridge | Same tileset text as the tileset tab; no channel unanswered |
+| A stroke in the tileset tab reaches the map tab | The map's tileset store reloads |
+| **A fork from the map tab is one undo step across both files** (D8) | New tile 64, cell repointed; one Cmd+Z in the map tab reverts both, and the tileset tab follows |
+| An edit in place changes only the tileset, and every view follows | No cell of the map moves |
+| Undoing only the tileset's half of a fork | VS Code splits the undo; the map reports the missing tile (`dangling`) |
+| **A reorder in the tileset tab renumbers every open map in the same edit** (D9) | Tile 35 moved to 36: 453 level-map cells and 12 background-map cells renumbered, both maps stamped with the new log entry; one Cmd+Z in the tileset tab reverts all three files |
+| A closed map is not touched by a reorder | Even while VS Code still holds its text: "open" means shown in a tab |
+| The map's own Save writes the map and its tileset | Both saved, disk equals both documents |
+
+- **Desktop**, no behaviour change (renderer tests 410/410): the map session
+  provides `markClean`, takes the undo route (a floating selection still
+  undoes locally, since it is not in the document), and its tab reads
+  `undoAvailable`/`redoAvailable`.
+- **Extension:**
+  - a map entry (`map.ts`), and the Vue map editor as the default for
+    `*.map.json`; the M1 canvas map is an option;
+  - D9 in the host (`addConsequences`);
+  - two semantics, both found by the tests (below).
+- **Found:**
+  - **`fs:write` means "write".** On the desktop a map's Save writes the map
+    and then its tileset. Through the bridge the tileset's write had become
+    an unsaved edit. Now every `fs:write` is applied, so it stays undoable,
+    and then saved, as the desktop's write lands on disk. A dirty mark stays
+    an unsaved edit.
+  - **The pair save needs the host.** The desktop map saves its tileset only
+    if the store says it is dirty, and the bridge marks it clean once VS
+    Code holds the change. So when an editor saves its own document, the
+    host also saves the files that editor changed and left unsaved.
+  - **D9's "open" means "shown in a tab"**, not "loaded": VS Code keeps a
+    document's text for a while after its tab closes. Renumbering it would
+    leave a dirty map nobody is looking at.
+  - **Desktop dialogs do not work in a webview.** `window.confirm` returns
+    false at once, showing nothing; the webview sandbox has no
+    `allow-modals` (test `R2s3.confirm`). The map asks before replaying a
+    closed map's missed reorders, so in VS Code it always "declines". The
+    editors have 23 `window.confirm` calls (10 in the map session), and all
+    of them would answer "no" unasked. The test "a closed map replays the
+    reorder when it opens" is pending this decision.
+- **Risks 3 and 4, measured.**
+  - A fork sends about 29 KB (the 9.5 KB map and the 19 KB tileset), and
+    the fork test, undo and both tabs updating included, takes about 220 ms.
+    Not a problem at demo sizes.
+  - A map tab loads about 330 KB of JavaScript (map entry, shared Vue and
+    Pinia chunk, the map and tile sessions). Acceptable.
+- **Running the suite.** VS Code's `undo` command needs the test window to
+  have focus with the display awake. One run made while the Mac was in use
+  failed every undo test, the M1 ones included, and the next run with
+  `caffeinate -d -i` passed. Run the suite with `caffeinate -d -i` and leave
+  the machine alone.
+- **Tests:** 8 new (and the confirm measurement), 1 pending; 57 passing
+  overall, twice in clean runs.
