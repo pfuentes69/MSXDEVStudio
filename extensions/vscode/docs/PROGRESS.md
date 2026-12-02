@@ -63,8 +63,11 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
     webview, `resources:list` from the host. Tests `R1.sheetDialog`,
     `R1.sheetImport`. Integration 35/35. The dialog and the desktop terminal
     now load on demand (main bundle 178 KB).
-11. **Next:** the MVP's largest item, the tileset and map editors with
-    cross-file state (R1-VUE-SPIKE.md section 6). Needs a design pass first.
+11. **Design approved 2 December:**
+    [R2-CROSS-FILE-DESIGN.md](R2-CROSS-FILE-DESIGN.md) (D7–D11). The owner
+    accepted undo per document, live propagation and explicit transactions.
+12. **In progress: R2 step 1**, the generalized bridge (D7, D8, D10) and the
+    host's batch edit, with the sprite editor moved onto it.
 
 ## Blockers
 

@@ -227,4 +227,5 @@ These are where the cost is.
 
 The M1 prototype's coordinator already does both for its small canvas views,
 so this is integration work rather than a new design. It is still the largest
-single item of the MVP.
+single item of the MVP. The proposed design is
+[R2-CROSS-FILE-DESIGN.md](R2-CROSS-FILE-DESIGN.md).

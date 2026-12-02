@@ -1,0 +1,215 @@
+# R2 design note: editors that change more than one file
+
+Status: **approved by the owner on 2 December 2026**, including open
+questions 1, 2 and 5 below. Follows [R1-VUE-SPIKE.md](R1-VUE-SPIKE.md)
+section 6. Implementation starts with step 1 (section 6).
+
+## 1. The problem
+
+The R1 spike showed that a desktop Vue editor runs unchanged in a VS Code
+webview when it edits **one** file. The tileset, map, meta-tile and pose
+editors don't. On the desktop they share one window, and they keep several
+files consistent through three in-process mechanisms:
+
+| Mechanism | What it does | Where |
+| --- | --- | --- |
+| **Shared tileset store** | One `TilesDoc` per `.tiles.json`, held for every editor that draws with it. The map editor's fork and edit-in-place, and the meta-tile editor's painting, write *into* it. | `stores/tilesetStore.ts` (`load`, `set`, `adopt`, `appendReorder`) |
+| **Reorder bus** | Deleting or reordering tiles emits a `TilesReorderEvent`. Every open map session renumbers its cells at once (`replayReorders`) and stamps `tilesetReorderSeen`. Closed maps are not touched: they replay the tileset's `reorderLog` when they next open, and the exporter replays it before every export. | `shared/tile-editor.ts` (`emitTilesReordered`/`onTilesReordered`), `map/session.ts` |
+| **Direct writes to other files** | Removing a meta-tile reaches open maps through `onMetaRemoved`/`provideOpenMaps`, and rewrites closed maps on disk with `fs:write`. | `editors/meta-removal.ts` |
+
+In VS Code each of those files is its own `TextDocument`, and each editor tab
+is its own webview with its own JavaScript context, so its own Pinia store
+and its own copy of every module-level bus. A tile reorder in the tileset tab
+would never reach a map open in another tab. Two tabs holding the same
+tileset would each have a private copy.
+
+## 2. Constraints
+
+- **The TextDocument stays the only authority (D1).** Dirty state, save,
+  revert, hot exit and undo are VS Code's.
+- **One gesture is one undo step, across every file it changes (D4).** VS
+  Code already does this for an extension's multi-file `WorkspaceEdit`: one
+  Cmd+Z reverts all of it, with no dialog, as checked by hand in M1. Cross-file
+  edits that arrive as *separate* edits break it. Undoing one would leave the
+  other behind, which is the dangling-cell case from M1.
+- **The desktop editors change as little as possible.** The R1 spike changed
+  none. This design needs a few small, generic changes (section 5), none of
+  them specific to VS Code in behaviour.
+
+## 3. Decisions proposed
+
+| # | Decision | In one line |
+| --- | --- | --- |
+| D7 | **Every file a webview holds is a mirror of its TextDocument** | The bridge serves `fs:read`, `fs:write` and `fs:changed` for *any* project path through the host, not only the tab's own file |
+| D8 | **One gesture, one `WorkspaceEdit`** | The bridge collects every file dirtied in one JavaScript task and sends them as one batch; async flows mark their extent explicitly |
+| D9 | **Consequences in other tabs are computed by the host** | When a batch changes a tileset's reorder log, the host renumbers every *open* map drawn with it inside the same `WorkspaceEdit` |
+| D10 | **Stale edits are refused per file** | Every file in a batch carries the revision it was based on; one stale file refuses the whole batch, and that webview reloads |
+| D11 | **Undo is VS Code's, per document** | The tile and map sessions adopt the undo route (`editors/undo-route.ts`), as the sprite session did |
+
+### D7: every file is a mirror
+
+The R1 bridge answers `fs:read`/`fs:write` only for its own path. It is
+generalized:
+
+- `fs:read(path)`: the TextDocument's text if VS Code has the file open,
+  dirty or not; otherwise the disk. This is what lets
+  `tilesetStore.load(tileset)` in a *map* tab get the same tileset text the
+  tileset tab shows, unsaved edits included.
+- `fs:changed`: the host tells every webview about each file it has read,
+  whenever that file's TextDocument changes from anywhere else. The desktop's
+  existing outside-change path does the rest: `adopt` in the tileset store,
+  `watchResourceFile` in each session.
+- `fs:write(path)`: becomes part of the current batch (D8) instead of
+  writing the disk.
+
+So the "two copies of one tileset" problem the shared store solves on the
+desktop is solved here by authority plus revisions instead. Each tab's copy is
+a mirror of the one TextDocument, kept current by `fs:changed`, and protected
+from racing tabs by D10.
+
+### D8: one gesture, one edit
+
+The R1 glue turned each `tabsStore.setDirty(path, true)` into an edit of one
+file. Generalized:
+
+1. On `setDirty(path, true)` for **any** path, the bridge records the path
+   and schedules a flush at the end of the current task (`queueMicrotask`).
+   The tileset store already calls `setDirty` for the tileset in `set`, so a
+   map fork marks both the map and the tileset.
+2. The flush serializes each recorded path through the document's own
+   serializer (section 5) and sends one `edit` with every file and its base
+   revision.
+3. The host applies them as **one** `WorkspaceEdit`, so a fork, an
+   edit-in-place or a reorder is one undo step in every file it touched.
+   Files that are not open are opened in the background by the edit, as VS
+   Code's rename refactoring does. They become dirty and Save All saves
+   them.
+4. After the flush the documents count as clean in the webview. That is the
+   generalized form of R1's `session.dirty = false` (R1 finding 3).
+
+**Async flows.** A flow that awaits between writes spans several tasks:
+meta removal reads each closed map with `await fs:read`, then writes it. It
+would become several undo steps. Proposed: a small `transaction(fn)` helper
+in the desktop (no-op there) that the bridge uses to hold the flush until
+`fn` settles. Only two flows need it, meta removal and the unlocked sheet
+import.
+
+### D9: the host computes what other tabs must follow
+
+The desktop's reorder bus is in-process. Relaying it between webviews would
+make each map's renumbering a *separate* edit, so undoing the reorder would
+leave the maps renumbered. Instead, the host does it in the same edit:
+
+- When a batch contains a tileset whose `reorderLog` grew, the host looks at
+  every **open** map TextDocument drawn with that tileset and applies the
+  pending entries. These are the entries newer than the map's
+  `tilesetReorderSeen`, applied with the shared `replayReorders`, which also
+  moves the stamp. They are added to the same `WorkspaceEdit`.
+- It is idempotent through the stamp. A map that was already renumbered in
+  the batch (the map tab that started the gesture, through its own local
+  bus) has the new stamp and gets nothing more.
+- **Closed** maps are left alone, exactly as on the desktop: they replay the
+  log when opened, and the exporter replays it before export.
+
+This uses only shared pure functions (`replayReorders`, `remapTiles`). It is
+the M1 coordinator's existing job, knowing which map uses which tileset,
+extended by one rule.
+
+Meta removal needs **no** host rule. Seen from one webview, every map not in
+that webview is "closed", so `meta-removal.ts` already reads it with
+`fs:read`, which now returns the live TextDocument, and writes it with
+`fs:write`, which joins the batch. The map tab showing it gets `fs:changed`
+and reloads. The unlocked sheet import works the same way.
+
+### D10: stale edits
+
+Two tabs can edit the same tileset: the tileset tab paints, the map tab forks.
+Each file in a batch carries the revision its webview last saw. The M1
+coordinator already refuses stale operations this way. If any file is stale,
+the host refuses the whole batch, and that webview reloads the files from
+their TextDocuments. The user loses one gesture, never a document.
+
+### D11: undo per document
+
+With D8, every gesture is one multi-file VS Code edit, so VS Code's undo
+already does what three desktop mechanisms exist for:
+
+- **The tile session's `unmap`.** It republishes a reorder's exact inverse on
+  undo. Not needed here: the reorder's own edit included the renumbered open
+  maps, and undo reverts all of them.
+- **The map session's slot-level undo (`swapTileEdits`).** It guards against
+  an undo putting back a tile another editor changed since. VS Code handles
+  this itself: when another edit has touched one of the files since, it
+  splits the undo and warns (M1 finding 5).
+- **The tile session's restart across a banked/unbanked flip.** Same reason.
+
+The visible difference from the desktop is that undo follows the **document**,
+not the tab. Cmd+Z in the tileset tab undoes the latest edit to the tileset,
+even if the map tab made it (a fork), and that undoes the map's half too. That
+is standard VS Code behaviour.
+
+## 4. Each cross-file flow under this design
+
+| Flow | Desktop today | Here |
+| --- | --- | --- |
+| Map: fork a tile while painting | Map session + `tilesetStore.set` | Both files dirtied in one task, one batch, one undo step (D8) |
+| Map: edit a tile in place | Writes the tileset only; every cell showing it changes | One file batch; the tileset tab and other map tabs reload through `fs:changed` |
+| Tileset: reorder or delete tiles | Reorder bus to open maps; log for closed ones | The tileset edit plus host-renumbered open maps, one undo step (D9); closed maps replay the log on open |
+| Meta-tile: paint (copy-on-write into the tileset) | `tilesetStore.set` from the meta tab | Meta and tileset in one batch |
+| Remove a meta-tile from a tileset | `onMetaRemoved` for open maps, `fs:write` for closed ones | Every other map is "closed" to the webview: `fs:read`/`fs:write` through the host, in one `transaction` (D8) |
+| Owned meta saved, attached tilesets refresh | `emitAnimSaved` bus | The tileset tab reloads on `fs:changed` of the meta and re-resolves it. One open question: the desktop refreshes on *save*, but here the meta's edits reach the tileset tab at every change (section 7) |
+| Sheet import, unlocked | Opens the target's tab and commits to its session | Writes the target through `fs:write`, which joins the batch; the target's tab reloads |
+| Banked promotion (replaces the tileset wholesale) | `tilesetStore.set`; tile session restarts its history | One batch; nothing special |
+
+## 5. Desktop changes needed
+
+All are small and change nothing in the desktop's own behaviour:
+
+1. **`external-changes.ts`:** `WatchedResource` gains `markClean()`, and the
+   module exposes the registered resources by path, so the bridge can
+   serialize and clean any document a webview holds without knowing its
+   editor.
+2. **`tilesetStore`:** registers itself through that contract. Its
+   serialization, including the reorder log, moves out of `save` into
+   `serialize(path)`, and it gains `markClean(path)`.
+3. **The tile and map sessions** adopt `undo-route.ts`, as the sprite session
+   did.
+4. **A `transaction(fn)` helper** (no-op on the desktop), used by
+   `meta-removal.ts` and the sheet import.
+5. **Seams like R1's** (`isTypingTarget`, the terminal) wherever the
+   tileset and map bundles pull in the workbench. Found as they are bundled.
+
+## 6. Order of work, and how each step is tested
+
+| Step | Deliverable | Proof |
+| --- | --- | --- |
+| 1 | The generalized bridge (D7, D8, D10) and the host's batch edit; the sprite editor moved onto it | The R1 tests unchanged, plus host tests: a two-file batch is one undo step, and a stale file refuses the batch |
+| 2 | The Vue tileset editor (`.tiles.json`) | The 13 M1-B tests ported from the canvas editor (edit, undo/redo, save/revert, external change, split view, close/reopen) |
+| 3 | The Vue map editor, its tileset in a separate tab | Fork and edit-in-place as one undo step across tabs; a reorder in the tileset tab renumbers the open map in the same undo step (D9); closed maps replay on open |
+| 4 | Meta-tile and pose editors; meta removal; the unlocked sheet import | Meta removal with one map open and one closed, as one undo step |
+| 5 | Retire the M1 canvas editors | The coordinator's document tracking remains as the host's document service |
+| 6 | Remaining single-file editors (sfx, music, screen, world, bitmap tiles…) | The R1 test set per editor |
+
+Steps 1–3 are the bulk of the risk. After step 3 the design is proven or
+disproven on the hardest pair of editors.
+
+## 7. Risks and open questions
+
+1. **Undo follows the document, not the tab** (D11). This is the VS Code
+   convention, but it differs from the desktop. **Accepted by the owner.**
+2. **Live versus save-time propagation.** The desktop refreshes some things
+   when a file is *saved* (an owned meta's tiles into attached tilesets).
+   Here every edit reaches the TextDocument at once, so the other tabs see
+   unsaved edits too. That is probably the better behaviour, but it is a
+   change. **Accepted by the owner: live.**
+3. **Whole-document edits on every gesture** (R1 finding 5) now also cover
+   the tileset on every map fork. Measure on the largest demo map in step 3
+   before deciding whether a minimal diff is needed.
+4. **Bundle size.** The map session alone is 3,100 lines and imports the
+   tile, meta and pose sessions. Each map tab loads all of it. That is
+   acceptable, but measure it.
+5. **Explicit transactions** are a rule desktop authors must remember for
+   async multi-file flows. The alternative, holding the flush while any
+   `fs:read` is in flight, is automatic but harder to reason about.
+   Recommendation: explicit, for the two flows that need it. **Accepted by
+   the owner: explicit.**
