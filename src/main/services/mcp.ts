@@ -11,7 +11,7 @@
  * - **project & build** — `project_info`, `list_resources`, `export_resources`,
  *   `build`, `get_build_output`, `get_problems`, `list_files`, `read_file`, `write_file`;
  * - **resources** — `read_resource`, `write_resource`, `create_resource`, `preview_resource`;
- * - **run & inspect** — `emulator_start`, `emulator_screenshot`, `emulator_peek`,
+ * - **run & inspect** — `emulator_start`, `emulator_wait`, `emulator_screenshot`, `emulator_peek`,
  *   `emulator_keys`, `emulator_type`, `emulator_tcl`, `emulator_status`, `emulator_stop`;
  * - **the window** — `list_tabs`, `open_file`, `save_all`, `show_message`.
  *
@@ -84,7 +84,7 @@ export interface McpDeps {
   /** Takes a screenshot and returns the PNG bytes. */
   emulatorScreenshot(): Promise<Buffer>
   emulatorLog(): string[]
-  /** For `emulator_keys`: waits between press and release. */
+  /** Wall-clock wait: between `emulator_keys`' press and release, and between `emulator_wait`'s clock reads. */
   sleep(ms: number): Promise<void>
 }
 
@@ -211,6 +211,42 @@ async function assertRevision(deps: McpDeps, path: string, revision: string | un
       `${path} changed since revision ${revision} (it is now ${current}). Read it again, reapply your change, and write with the new revision.`
     )
   }
+}
+
+/** The emulated MSX's clock, in seconds (openMSX `machine_info time`). */
+async function emulatedSeconds(deps: McpDeps): Promise<number> {
+  const answer = await deps.emulatorCommand('machine_info time')
+  const seconds = Number.parseFloat(answer)
+  if (!Number.isFinite(seconds)) throw new Error(`openMSX did not report its emulated time (machine_info time answered "${answer}").`)
+  return seconds
+}
+
+/**
+ * `emulator_wait`: sleeps `ms` of wall time — throttled openMSX runs at real
+ * speed — then polls the emulated clock until `ms` of *emulated* time has
+ * passed. A paused or badly lagging emulator gets `max(ms, 5 s)` of extra wall
+ * time and then an error that says how far its clock got, rather than a hang.
+ */
+export async function emulatorWait(deps: McpDeps, ms: number): Promise<string> {
+  const start = await emulatedSeconds(deps)
+  const target = start + ms / 1000
+  await deps.sleep(ms)
+  let waited = ms
+  const limit = ms + Math.max(ms, 5000)
+  let now = await emulatedSeconds(deps)
+  while (now < target) {
+    if (waited >= limit) {
+      throw new Error(
+        `Only ${Math.round((now - start) * 1000)} of ${ms} emulated ms passed in about ${waited} ms. ` +
+          'Is openMSX paused (emulator_tcl "set pause off") or the emulator gone (emulator_status)?'
+      )
+    }
+    const step = Math.min(250, Math.max(20, Math.ceil((target - now) * 1000)))
+    await deps.sleep(step)
+    waited += step
+    now = await emulatedSeconds(deps)
+  }
+  return `Waited ${ms} ms of emulated time (clock ${start.toFixed(3)} s → ${now.toFixed(3)} s).`
 }
 
 /** Refuses when an editor holds unsaved changes to `path`. */
@@ -538,14 +574,14 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
       title: 'Start emulator',
       description:
         'Boots the last built ROM (or disk) in an openMSX the agent can inspect, on the project\'s machine. Build first. ' +
-        'C-BIOS takes about 10 seconds before the cartridge runs — wait before screenshots.',
+        'C-BIOS takes about 10 seconds before the cartridge runs — call emulator_wait (ms: 12000) before the first screenshot.',
       inputSchema: { artifact: z.string().optional().describe('A built file, e.g. out/game.rom; the project\'s own when omitted') }
     },
     ({ artifact }) =>
       guarded(async () => {
         requireProject()
         const status = await deps.emulatorStart({ artifact: artifact ? projectPath(artifact) : undefined })
-        return text({ ...status, note: 'Booting. C-BIOS needs ~10 s before the game runs.' })
+        return text({ ...status, note: 'Booting. C-BIOS needs ~10 s before the game runs: call emulator_wait with ms 12000.' })
       })
   )
 
@@ -595,7 +631,9 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
     'emulator_keys',
     {
       title: 'Press keys',
-      description: `Holds keys on the MSX keyboard matrix for a while, then releases them — how to move, jump, fire or start a game. Keys: ${Object.keys(MATRIX_KEYS).join(', ')}.`,
+      description:
+        `Holds keys on the MSX keyboard matrix for a while, then releases them — how to move, jump, fire or start a game. Keys: ${Object.keys(MATRIX_KEYS).join(', ')}. ` +
+        'A game reacts on its next frames: emulator_wait a little (e.g. 300 ms, longer after a screen change) before a screenshot or peek.',
       inputSchema: {
         keys: z.array(z.string()).min(1),
         ms: z.number().int().min(20).max(10000).default(200).describe('How long to hold them')
@@ -613,6 +651,19 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
         for (const [row, mask] of matrix) await deps.emulatorCommand(`keymatrixup ${row} ${mask}`)
         return text(`Held ${keys.join(' + ')} for ${ms} ms.`)
       })
+  )
+
+  server.registerTool(
+    'emulator_wait',
+    {
+      title: 'Wait for emulated time',
+      description:
+        'Lets the emulated MSX run for `ms` milliseconds of its own time, and returns once that much has passed — the way to wait for C-BIOS to boot ' +
+        '(about 12000 ms after emulator_start) or for a game to react to keys before a screenshot or peek. ' +
+        'Use this, not emulator_tcl "after …": Tcl\'s after schedules a callback and returns at once.',
+      inputSchema: { ms: z.number().int().min(1).max(60000).describe('Emulated milliseconds to let pass') }
+    },
+    ({ ms }) => guarded(async () => text(await emulatorWait(deps, ms)))
   )
 
   server.registerTool(
@@ -636,7 +687,7 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
       title: 'openMSX command',
       description:
         'Runs any openMSX console (Tcl) command and returns its answer — e.g. "reg pc", "debug read_block memory 0xC000 16", "set throttle off", "reset". ' +
-        'See https://openmsx.org/manual/commands.html.',
+        'See https://openmsx.org/manual/commands.html. Tcl\'s after returns at once; to let time pass use emulator_wait.',
       inputSchema: { command: z.string().min(1), timeoutMs: z.number().int().min(100).max(60000).optional() }
     },
     ({ command, timeoutMs }) => guarded(async () => text((await deps.emulatorCommand(command, timeoutMs)) || '(no output)'))

@@ -15,7 +15,7 @@ The owner did the two hands-on checks under item 2 on 2 December. They also
 corrected one claim from session 1: VS Code shows no "Undo in 2 files" dialog
 for an extension's edit (finding 5).
 
-**Recommendation: proceed to the MVP**, with the risks below planned in. The
+**Recommendation: proceed to the MVP** (the owner approved M1 on 2 December), with the risks below planned in. The
 main one is reusing the desktop app's Vue editors. The architecture worked
 without changes: the text document as the only authority, a coordinator, the
 shared build service, and the shared MCP server.
@@ -177,7 +177,7 @@ Detailed in [PLAN.md](PLAN.md).
 | --- | --- | --- |
 | R1 | **Vue editor reuse.** The desktop editors depend on Pinia and `window.api`. Rewriting each one as a webview duplicates the largest part of the app. | Before more editors, spike one Vue editor in a webview behind a `window.api` shim that sends calls to the coordinator. |
 | R2 | **Native toolchain on macOS** relies on Homebrew SDCC versions that MSXgl does not pin. | Record the tested SDCC version, check it in Check Toolchain, and propose upstream that MSXgl ship macOS binaries. |
-| R3 | **No way for an agent to wait for emulated time.** `after N` returns at once, so an agent's waits are accidental. | **Approved for before the MVP (2 December).** Add an `emulator_wait` (or a `waitMs` on `emulator_keys`/`emulator_screenshot`) to the shared MCP server, and say how to wait in the agent guide. |
+| R3 | **No way for an agent to wait for emulated time.** `after N` returns at once, so an agent's waits are accidental. | **Done 2 December** (after M1 was approved): `emulator_wait { ms }` in the shared MCP server waits in emulated time (`machine_info time`) and fails rather than hangs on a paused emulator. Documented in `docs/claude.md`, spec 17 and the agent guide. The integration test now waits with it against real openMSX: clock 0.020 s → 12.042 s for the boot wait (`evidence/raw/integration/integration-run-2026-12-02-emulator-wait.log`). |
 | R4 | **Multi-file undo** follows VS Code's undo-group rules, which the extension does not control and which differ from what session 1 assumed (finding 5). A split undo can leave dangling cells. | Keep marking dangling cells. Look at making forks reversible from the map alone. Keep a manual check of undo across files on each VS Code update. |
 | R5 | **Only tested on macOS.** | Run the integration suite on Windows and Linux before claiming them. |
 

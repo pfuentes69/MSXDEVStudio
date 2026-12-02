@@ -111,10 +111,12 @@ open**. Prefer them to the shell for these jobs:
   \`write_file\` / \`write_resource\` and the write is refused if the file
   changed since you read it (the user edited it, or another agent did): read
   it again and reapply your change rather than overwriting theirs.
-- \`emulator_start\` after a build, wait ~10 s for C-BIOS, then
-  \`emulator_screenshot\` and \`emulator_peek\` (VRAM: SCREEN 2 name table at
-  0x1800) to *see* the result instead of assuming it. \`emulator_keys\` presses
-  SPACE, the arrows, RETURN…
+- \`emulator_start\` after a build, then \`emulator_wait\` (\`ms: 12000\`) for
+  C-BIOS to boot, then \`emulator_screenshot\` and \`emulator_peek\` (VRAM:
+  SCREEN 2 name table at 0x1800) to *see* the result instead of assuming it.
+  \`emulator_keys\` presses SPACE, the arrows, RETURN…; \`emulator_wait\` a few
+  hundred ms after it before looking. Don't wait with \`emulator_tcl "after
+  …"\`: Tcl's \`after\` returns at once.
 - \`open_file\` to show the user what you changed, and \`show_message\` to tell
   them what you did or what you need.
 

@@ -55,7 +55,7 @@ panel, what it opens appears as a tab, what it writes reloads in the editor.
 |---|---|
 | Project & build | `project_info`, `list_resources`, `export_resources`, `build`, `get_build_output`, `get_problems`, `list_files`, `read_file`, `write_file` |
 | Resources | `read_resource`, `write_resource`, `create_resource`, `preview_resource` |
-| Run & inspect | `emulator_start`, `emulator_screenshot`, `emulator_peek`, `emulator_keys`, `emulator_type`, `emulator_tcl`, `emulator_status`, `emulator_stop` |
+| Run & inspect | `emulator_start`, `emulator_wait`, `emulator_screenshot`, `emulator_peek`, `emulator_keys`, `emulator_type`, `emulator_tcl`, `emulator_status`, `emulator_stop` |
 | The window | `list_tabs`, `open_file`, `save_all`, `show_message` |
 
 - `build` calls `BuildService.start` — the toolbar's path — so the renderer
@@ -103,6 +103,13 @@ panel, what it opens appears as a tab, what it writes reloads in the editor.
 - `write_file`/`write_resource` are refused when the renderer reports the
   file's tab dirty. Paths go through `projectPath` (relative, no `..`, no
   drive) and then `FsService`'s own root guard.
+- `emulator_wait` waits in **emulated** time, read with `machine_info time`:
+  it sleeps `ms` of wall time (throttled openMSX runs at real speed), then
+  polls the clock until `ms` emulated milliseconds have passed. After `max(ms,
+  5 s)` of extra wall time it fails, saying how far the clock got, so a paused
+  emulator is an error and not a hang. It exists because agents waited with
+  `emulator_tcl "after 12000 {…}"`, which schedules a callback and returns at
+  once (VS Code M1 agent run, `extensions/vscode/docs/M1-EVIDENCE.md`).
 - Images (`preview_resource`, `emulator_screenshot`) are MCP image content.
 
 ## Verified

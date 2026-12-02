@@ -63,6 +63,7 @@ last build on the project's machine, with its extensions.
 | Tool | What it does |
 |---|---|
 | `emulator_start`, `emulator_stop`, `emulator_status` | Boot it, close it, ask how it is |
+| `emulator_wait` | Let the MSX run for a given time, in its own (emulated) time: to wait for C-BIOS to boot (about 12 s) or for the game to react to a key before looking |
 | `emulator_screenshot` | What the MSX shows |
 | `emulator_peek` | Read VRAM (`vpeek`) or memory (`peek`) |
 | `emulator_keys`, `emulator_type` | Hold keys (SPACE, the arrows, RETURN…) or type text |

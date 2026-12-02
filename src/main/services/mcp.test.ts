@@ -97,7 +97,7 @@ describe('the MSXDEVStudio MCP tools', () => {
     expect(tools.map((tool) => tool.name).sort()).toEqual(
       [
         'build', 'create_resource', 'emulator_keys', 'emulator_peek', 'emulator_screenshot', 'emulator_start', 'emulator_status',
-        'emulator_stop', 'emulator_tcl', 'emulator_type', 'export_resources', 'get_build_output', 'get_problems', 'list_files',
+        'emulator_stop', 'emulator_tcl', 'emulator_type', 'emulator_wait', 'export_resources', 'get_build_output', 'get_problems', 'list_files',
         'list_resources', 'list_tabs', 'open_file', 'preview_resource', 'project_info', 'read_file', 'read_resource',
         'save_all', 'show_message', 'write_file', 'write_resource'
       ].sort()
@@ -239,6 +239,57 @@ describe('the MSXDEVStudio MCP tools', () => {
       'tcl:keymatrixup 8 128'
     ])
     expect(textOf(await call('emulator_keys', { keys: ['HYPERSPACE'] }))).toContain('Unknown key')
+  })
+
+  describe('emulator_wait', () => {
+    /** An emulated clock that runs at `speed` × the wall time the tool sleeps. */
+    function clock(speed: number, start = 3): { slept: number[] } {
+      let seconds = start
+      const slept: number[] = []
+      deps.sleep = async (ms) => {
+        slept.push(ms)
+        seconds += (ms / 1000) * speed
+      }
+      deps.emulatorCommand = async (tcl) => {
+        calls.push(`tcl:${tcl}`)
+        return tcl === 'machine_info time' ? String(seconds) : ''
+      }
+      return { slept }
+    }
+
+    it('returns once that much emulated time has passed, polling when the emulator lags', async () => {
+      const { slept } = clock(0.8)
+      const result = await call('emulator_wait', { ms: 1000 })
+      expect(result.isError).toBeFalsy()
+      expect(slept[0]).toBe(1000)
+      // 0.8 s after the first sleep: it keeps polling until the clock reaches 4.0 s.
+      expect(slept.length).toBeGreaterThan(1)
+      expect(slept.reduce((a, b) => a + b, 0) * 0.8).toBeGreaterThanOrEqual(1000)
+      expect(textOf(result)).toMatch(/^Waited 1000 ms of emulated time \(clock 3\.000 s → 4\.\d{3} s\)\.$/)
+    })
+
+    it('does not poll when the emulator kept up', async () => {
+      const { slept } = clock(1)
+      expect((await call('emulator_wait', { ms: 12000 })).isError).toBeFalsy()
+      expect(slept).toEqual([12000])
+    })
+
+    it('fails, rather than hangs, when the emulated clock stands still', async () => {
+      const { slept } = clock(0)
+      const result = await call('emulator_wait', { ms: 500 })
+      expect(result.isError).toBe(true)
+      expect(textOf(result)).toContain('Only 0 of 500 emulated ms passed')
+      expect(textOf(result)).toContain('paused')
+      // 500 ms, then at most 5 s more of polling.
+      expect(slept.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(500 + 5000 + 250)
+    })
+
+    it('says so when openMSX does not answer with a time', async () => {
+      deps.emulatorCommand = async () => 'invalid command name "machine_info"'
+      const result = await call('emulator_wait', { ms: 100 })
+      expect(result.isError).toBe(true)
+      expect(textOf(result)).toContain('did not report its emulated time')
+    })
   })
 
   it('types text literally, braces escaped', async () => {

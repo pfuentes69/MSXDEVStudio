@@ -6,8 +6,9 @@ session.
 
 ## Current status
 
-**Milestone M1: ready for review.** All eight acceptance items pass,
-including the owner's manual checks under item 2 (2 December).
+**Milestone M1: approved by the owner on 2 December.** All eight acceptance
+items pass, including the owner's manual checks under item 2. R3
+(`emulator_wait`) is done.
 The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 
 | Field | Value |
@@ -17,6 +18,7 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 | Upstream baseline | `ba08e8298a9531845ad7f4c5a28cbce96cb2b863` (the reviewed commit) |
 | Committed in session 2 | `README.md`, `docs/M1-EVIDENCE.md`, PLAN/PROGRESS updates, `evidence/agent/*`, `evidence/raw/vsix/`, new integration log and screenshots, `package.json` (package script), two lint fixes in `src/`; at the root `eslint.config.mjs`, `docs/claude.md`, `specs/17-mcp-server.md`, `src/main/services/agent-guide.ts` |
 | Processes left running | None (the test VS Code instances, the agent CLI and openMSX were stopped) |
+| Note | `npm run test:integration` now rebuilds the test bundle (`esbuild.mjs --tests`); before 2 December it ran whatever `dist-test/` held |
 
 ## M1 acceptance checklist
 
@@ -36,12 +38,12 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 1. ~~Owner: manual checks for item 2~~ Done 2 December. Both passed; the
    expected dialog does not exist (finding 5 corrected).
 2. ~~Commit session 2's changes~~ Done, on `vscode-feasibility`.
-3. **R3 `emulator_wait`: approved by the owner on 2 December**, to be added to
-   the shared MCP server before the MVP starts. Update `docs/claude.md`, spec
-   17 and the agent guide's MCP paragraph with it.
-4. **M1 review** at the decision point (proposal section 11.2). If it goes
-   ahead, the next work is the R1 spike (one Vue editor in a webview behind a
-   `window.api` shim), as M1-EVIDENCE.md section 8 says.
+3. ~~R3 `emulator_wait`~~ Done 2 December: tool in `src/main/services/mcp.ts`
+   (4 unit tests), docs updated, integration test uses it against real
+   openMSX.
+4. ~~M1 review~~ Approved by the owner on 2 December.
+5. **Next: the R1 spike** — one desktop Vue editor in a webview behind a
+   `window.api` shim (M1-EVIDENCE.md section 8). Not started.
 
 ## Blockers
 
@@ -166,3 +168,7 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   both passed. Session 1's "Undo in 2 files" dialog does not exist for
   extension edits (VS Code puts each one in an undo group); README, report,
   webview note and finding 5 corrected; VSIX repackaged.
+- **2026-12-02 (session 2, end):** The owner approved M1. Added
+  `emulator_wait` (R3) to the shared MCP server, with tests and docs; the
+  integration test waits with it on real openMSX (24/24). Fixed
+  `test:integration`, which had not been rebuilding `dist-test/`.

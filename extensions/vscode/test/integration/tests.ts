@@ -380,7 +380,7 @@ export function defineTests(): void {
 
     it('offers the desktop tool names and says which project it acts on', async () => {
       const tools = (await client.listTools()).tools.map((tool) => tool.name)
-      for (const name of ['project_info', 'read_resource', 'write_resource', 'build', 'get_problems', 'emulator_start', 'emulator_keys', 'emulator_screenshot', 'emulator_peek', 'emulator_stop']) assert.ok(tools.includes(name), name)
+      for (const name of ['project_info', 'read_resource', 'write_resource', 'build', 'get_problems', 'emulator_start', 'emulator_wait', 'emulator_keys', 'emulator_screenshot', 'emulator_peek', 'emulator_stop']) assert.ok(tools.includes(name), name)
       const info = JSON.parse(textOf(await call('project_info')))
       assert.equal(info.root, WS)
       record('D.tools', { tools, root: info.root })
@@ -436,7 +436,9 @@ export function defineTests(): void {
       this.timeout(120000)
       const start = await call('emulator_start')
       assert.ok(!start.isError, textOf(start))
-      await new Promise((resolve) => setTimeout(resolve, 12000))
+      // emulator_wait, not a sleep here: the tool itself is under test, against the real openMSX clock.
+      const booted = await call('emulator_wait', { ms: 12000 })
+      assert.ok(!booted.isError, textOf(booted))
       const shot = async (name: string): Promise<string> => {
         const result = await call('emulator_screenshot')
         const image = result.content[0] as { type: string; data: string }
@@ -448,16 +450,17 @@ export function defineTests(): void {
       const sat = async (): Promise<string> => textOf(await call('emulator_peek', { space: 'vram', address: 0x1b00, length: 16 }))
       const title = await shot('emu-1-title.png')
       assert.ok(!(await call('emulator_keys', { keys: ['SPACE'], ms: 300 })).isError)
-      await new Promise((resolve) => setTimeout(resolve, 3000))
+      assert.ok(!(await call('emulator_wait', { ms: 3000 })).isError)
       const game = await shot('emu-2-game.png')
       assert.notEqual(game, title, 'SPACE left the title screen')
       const satBefore = await sat()
       assert.ok(!(await call('emulator_keys', { keys: ['RIGHT'], ms: 1500 })).isError)
-      await new Promise((resolve) => setTimeout(resolve, 300))
+      const settled = await call('emulator_wait', { ms: 300 })
+      assert.ok(!settled.isError, textOf(settled))
       const satAfter = await sat()
       const moved = await shot('emu-3-moved-right.png')
       const xOf = (dump: string): number => parseInt(dump.split(':')[1].trim().split(' ')[1], 16)
-      record('D.emulator', { status: JSON.parse(textOf(start)), satBefore, satAfter, xBefore: xOf(satBefore), xAfter: xOf(satAfter) })
+      record('D.emulator', { status: JSON.parse(textOf(start)), booted: textOf(booted), settled: textOf(settled), satBefore, satAfter, xBefore: xOf(satBefore), xAfter: xOf(satAfter) })
       assert.ok(xOf(satAfter) > xOf(satBefore), `sprite 0 X moved right: ${xOf(satBefore)} → ${xOf(satAfter)}`)
       assert.notEqual(moved, game)
       assert.ok(!(await call('emulator_stop')).isError)
