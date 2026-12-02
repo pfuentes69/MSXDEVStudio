@@ -46,14 +46,14 @@ Any client that speaks MCP over Streamable HTTP connects to the same URL.
 | `export_resources` | Exports one resource, or all, to C — as a build would |
 | `build` | Build, Rebuild, Clean or Run — exactly the toolbar's — and the result, the problems and the output's tail. A resource that failed to export does not stop the build, so MSXgl compiles the header its last good export left: the result then starts "Build succeeded, but 1 resource export failed", lists each failure first among the problems, and counts as an error |
 | `get_build_output`, `get_problems` | The last build's output and its errors and warnings |
-| `list_files`, `read_file`, `write_file` | The project's files |
+| `list_files`, `read_file`, `write_file` | The project's files. `read_file` also returns the file's `revision`; passed back to `write_file`, it makes the write fail if the file changed in the meantime (an edit by you or another agent) |
 
 **Resources**
 
 | Tool | What it does |
 |---|---|
 | `read_resource` | A resource as the editors read it — every field present, and what it copies from other files (a map's entries for the meta-tiles it places) refreshed from them — and what its export would refuse, checked against those files by the same code `export_resources` runs — including another resource exporting to the same file |
-| `write_resource` | Writes one through the editors' own parser: filled in, cleaned up, its copies of other files refreshed, then saved. A new file with no `export` block gets the one `create_resource` would give it. A map's `tilesetReorderSeen` and a tileset's `reorderLog` are kept, from the file when Claude's version leaves them out |
+| `write_resource` | Writes one through the editors' own parser: filled in, cleaned up, its copies of other files refreshed, then saved. A new file with no `export` block gets the one `create_resource` would give it. A map's `tilesetReorderSeen` and a tileset's `reorderLog` are kept, from the file when Claude's version leaves them out. `read_resource` returns a `revision` and so does `write_resource`; passed to `write_resource`, the write fails if the file changed since |
 | `create_resource` | A new resource, as the Resources panel's New makes it, opened in a tab |
 | `preview_resource` | A picture of it, as the Resources panel draws it |
 

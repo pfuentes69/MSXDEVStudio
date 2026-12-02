@@ -6,65 +6,52 @@ session.
 
 ## Current status
 
-**Milestone M1: not complete.** Most of the evidence is in, but three items
-are still open: the real AI-agent run, the README and evidence report, and
-a final full check.
+**Milestone M1: ready for review.** All eight acceptance items pass. Two
+manual checks under item 2 are still open and need the owner at the screen.
+The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 
 | Field | Value |
 | --- | --- |
-| Last session | 1 December 2026 (session 1) |
-| Branch | `vscode-feasibility` (local only, nothing committed or pushed) |
+| Last session | 2 December 2026 (session 2) |
+| Branch | `vscode-feasibility`, local only. Session 1's work is commit `bd890c5`. Session 2's work is the commit after it |
 | Upstream baseline | `ba08e8298a9531845ad7f4c5a28cbce96cb2b863` (the reviewed commit) |
-| Working tree | Uncommitted: `extensions/` (new), `src/main/services/mcp.ts` and `mcp.test.ts` (modified), proposal (untracked) |
-| Processes left running | None (the agent CLI, test VS Code instances and openMSX were stopped) |
+| Committed in session 2 | `README.md`, `docs/M1-EVIDENCE.md`, PLAN/PROGRESS updates, `evidence/agent/*`, `evidence/raw/vsix/`, new integration log and screenshots, `package.json` (package script), two lint fixes in `src/`; at the root `eslint.config.mjs`, `docs/claude.md`, `specs/17-mcp-server.md`, `src/main/services/agent-guide.ts` |
+| Processes left running | None (the test VS Code instances, the agent CLI and openMSX were stopped) |
 
 ## M1 acceptance checklist
 
 | # | Item | Status | Evidence or blocker |
 | --- | --- | --- | --- |
-| 1 | Extension launches in an Extension Development Host; local VSIX installs in a clean profile | **Passed** (repackage pending) | The integration suite runs in an EDH (`npm run test:integration`). The VSIX was installed with `code --install-extension` into `.work/vsix-profile`; the extension activated and auto-started MCP (`.work/agent-demo/extension.log`). Repackage once README.md exists. |
-| 2 | Tileset and map share live data; edit, undo/redo, save/reload, text and external changes, split views | **Passed, with 2 manual checks open** | 13 EDH tests in `evidence/raw/integration/integration-run.log` and `integration-evidence.json`. Still open: (a) undoing a *fork* through VS Code's "Undo in 2 files" dialog (a modal dialog cannot be clicked in an automated test); (b) a visual look at the canvases (this terminal has no screen-recording permission). |
-| 3 | Native Apple Silicon export and compile of a real ROM, which boots in openMSX | **Passed** | `test/unit/build-real.test.ts` (32 KB `demo.rom`, native tools named in the log); EDH build test; openMSX boot screenshots `evidence/raw/integration/emu-*.png` |
-| 4 | Invalid asset/export and compiler error give accurate failures; diagnostics navigate | **Passed** | FR-08 stale-header case: MSXgl `ok`, overall result `failed`, diagnostic on `res/tiles.tiles.json`. Compiler error: diagnostic at the right `player.c` line, and opening it lands on that line (EDH tests). |
-| 5 | Human commands and MCP share services; a conflicting agent write is rejected | **Passed** | EDH MCP tests: dirty-document refusal, stale-revision refusal, write through the open document, `build` increments the same controller's build id |
-| 6 | Agent/tool loop: input plus screenshot or memory evidence of a known change | **Passed with a protocol client; AI agent Not run** | The MCP SDK client over HTTP pressed SPACE and RIGHT; sprite X went from 16 to 72 in VRAM 0x1B00, and the screenshots show the move. The Claude Code CLI run stalled before its first tool call (see blocker B1). |
-| 7 | Build, type check and focused tests pass; pre-existing failures listed separately | **Partly** | Extension: `tsc` clean, 28/28 unit, 24/24 EDH. Desktop MCP suites: 35/35. Not yet run: `npm run check` (lint) at the root and on the extension, and the full root suite after the `mcp.ts` change. |
-| 8 | Setup, versions, limitations and evidence reproducible by another developer | **Not done** | README.md and M1-EVIDENCE.md are not written yet. The versions are below. |
+| 1 | Extension launches in an Extension Development Host; local VSIX installs in a clean profile | **Passed** | Rebuilt VSIX (with README) installed into a new profile `.work/vsix-clean`; activated, MCP listed 25 tools (`evidence/raw/vsix/`) |
+| 2 | Tileset and map share live data; edit, undo/redo, save/reload, text and external changes, split views | **Passed (automated), 2 manual checks open** | 13 integration tests. Open: (a) "Undo in 2 files" / "Undo this file" after a fork, by hand; (b) look at both canvases (B2) |
+| 3 | Native Apple Silicon export and compile of a real ROM, which boots in openMSX | **Passed** | `build-real.test.ts`; the agent's build booted (`evidence/agent/agent-shot-*.png`) |
+| 4 | Invalid asset/export and compiler error give accurate failures; diagnostics navigate | **Passed** | Integration tests; the agent got the planted error with file and line |
+| 5 | Human commands and MCP share services; a conflicting agent write is rejected | **Passed** | Integration tests; the agent's writes carried revisions |
+| 6 | Agent/tool loop: input plus screenshot or memory evidence of a known change | **Passed** | Claude Code 2.1.76 run, 21 turns: sky colour 0x54 → 0x61 at VRAM 0x2000, sprite X 16 → 72 at 0x1B00, screenshots (`evidence/agent/`) |
+| 7 | Build, type check and focused tests pass; pre-existing failures listed separately | **Passed** | Extension: tsc, 28/28 unit, 24/24 integration. Root: `npm run check` passes; vitest 1982 passed, 60 failed (all pre-existing ENOEXEC, same as baseline) |
+| 8 | Setup, versions, limitations and evidence reproducible by another developer | **Passed** | `README.md`, `docs/M1-EVIDENCE.md` |
 
 ## Open items, in order
 
-1. **Rerun the AI-agent demonstration** (blocker B1). Start the clean-profile
-   VS Code on `.work/agent-demo/demo_msx1`, then run the command in
-   "Restart" below with `< /dev/null`. Keep the stream-json transcript in
-   `evidence/agent/`. The prompt is in `evidence/agent/agent-prompt.txt`. The
-   compiler error planted in `player.c` (line 23) is still there.
-   Independent check of the agent's sky edit: tile 0 (`T_SKY`) has colour
-   byte 0x54 (ink 5 = light blue), so dark red should show as ink 6 at VRAM
-   0x2000..0x2007.
-2. **Manual checks for item 2:** in the VSIX profile, fork-paint a map cell,
-   press Cmd+Z in the map editor and choose "Undo in 2 files" (both files
-   restore) and, separately, "Undo this file" (the map view should show the
-   red/black dangling-cell warning). Look over both canvases once.
-3. **Keep the docs required by CLAUDE.md in step with the `mcp.ts` change**
-   (optional `revision` on `write_file`/`write_resource`, `revision` returned
-   by `read_file`/`read_resource`): `docs/claude.md`,
-   `specs/17-mcp-server.md`, and the agent guide's MCP paragraph
-   (`src/main/services/agent-guide.ts`) if it describes these tools.
-4. Run `npm run check` and the full `npm test` at the root, plus `npm run
-   typecheck`/`npm test` in `extensions/vscode`. Compare the root result with
-   the baseline (60 failures, all `spawn ENOEXEC`).
-5. Write `extensions/vscode/README.md` (setup, commands, MCP client config,
-   limitations) and `docs/M1-EVIDENCE.md` (Passed/Failed/Not run per item,
-   with the findings below). Repackage the VSIX and reinstall it in a clean
-   profile.
-6. Decide whether to commit the branch locally (not done yet — ask the owner).
+1. **Owner: manual checks for item 2.** In a clean profile (see Restart),
+   fork-paint a map cell, press Cmd+Z in the map editor and choose "Undo in 2
+   files" (both files restore); repeat and choose "Undo this file" (the map
+   view should show the red/black dangling-cell warning). Look over both
+   canvases once. Record the result in M1-EVIDENCE.md item 2.
+2. ~~Commit session 2's changes~~ Done, on `vscode-feasibility`.
+3. **R3 `emulator_wait`: approved by the owner on 2 December**, to be added to
+   the shared MCP server before the MVP starts. Update `docs/claude.md`, spec
+   17 and the agent guide's MCP paragraph with it.
+4. **M1 review** at the decision point (proposal section 11.2). If it goes
+   ahead, the next work is the R1 spike (one Vue editor in a webview behind a
+   `window.api` shim), as M1-EVIDENCE.md section 8 says.
 
 ## Blockers
 
 | ID | Blocker | Next action |
 | --- | --- | --- |
-| B1 | `claude -p` (Claude Code 2.1.76), started in the background, produced no output for 10 minutes and the MCP server saw no request. Most likely it was waiting on an inherited stdin that never closed. | Rerun with `< /dev/null` and a time limit. If it still stalls, try `--output-format json` in the foreground and record the client's behaviour. |
-| B2 | `screencapture` fails here ("could not create image from display"): no screen-recording permission | Manual visual check by the owner, or grant the permission and capture. |
+| B1 | ~~`claude -p` stalled with no output~~ **Resolved 2 December:** it waits on inherited stdin; with `< /dev/null` it ran at once. | None |
+| B2 | `screencapture` fails here ("could not create image from display"): no screen-recording permission | Manual visual check by the owner (open item 1) |
 
 ## What exists
 
@@ -77,10 +64,14 @@ a final full check.
 | Unit tests (28) / EDH integration tests (24) | `test/unit/`, `test/integration/` |
 | Native MSXhex build script | `scripts/build-native-tools.sh` → `.native/bin/MSXhex` |
 | Bundling, VSIX packaging, third-party notices | `esbuild.mjs`, `npm run package`, `THIRD-PARTY-NOTICES.md` (generated) |
-| Evidence | `evidence/raw/integration/`, `evidence/agent/` |
+| Evidence | `evidence/raw/integration/`, `evidence/raw/vsix/`, `evidence/agent/` |
+| README and M1 report | `README.md`, `docs/M1-EVIDENCE.md` |
 | Shared change (desktop and extension) | `src/main/services/mcp.ts`: `contentRevision`, optional `revision` on writes, plus 3 tests in `mcp.test.ts` |
 
-## Findings so far (for M1-EVIDENCE.md)
+## Findings
+
+Now in M1-EVIDENCE.md section 5 (with finding 10, root lint, and risk R3,
+agent waits). Kept here for history:
 
 1. **MSXgl's bundled toolchain cannot run on macOS.** In the MSXgl checkout,
    Node, SDCC, MSXtk and msxtar are Linux x86-64 or Windows binaries. The
@@ -143,6 +134,9 @@ D=$PWD/.work/vsix-profile; W=$PWD/.work/agent-demo
 code --user-data-dir $D/user-data --extensions-dir $D/extensions --install-extension msxdevstudio-vscode-0.0.1.vsix
 MSXDEVSTUDIO_LOG=$W/extension.log "/Applications/Visual Studio Code.app/Contents/MacOS/Code" \
   --user-data-dir $D/user-data --extensions-dir $D/extensions --new-window $W/demo_msx1 &
+# Re-plant the compiler error first (the agent fixed it): add
+#   playerSpeedBoost = 2;
+# as the first line of MoveX in $W/demo_msx1/player.c.
 # The agent (from $W/demo_msx1), with stdin closed:
 claude -p "$(cat evidence/agent/agent-prompt.txt)" --tools "" --strict-mcp-config \
   --mcp-config '{"mcpServers":{"msxdevstudio-vscode":{"type":"http","url":"http://127.0.0.1:47813/mcp"}}}' \
@@ -161,3 +155,11 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   installed in a clean profile. Protocol-client emulator loop verified. The
   AI-agent run stalled (B1). Stopped safely with nothing running and nothing
   committed.
+- **2026-12-02 (session 2):** The AI-agent run passed (B1 was stdin): 21
+  turns, edit, failed build, fix, build, run, VRAM and screenshot evidence.
+  Root `npm run check` fixed (scratch folders ignored, 2 lint errors);
+  root suite unchanged at 60 ENOEXEC failures. Documented the MCP `revision`
+  in `docs/claude.md`, spec 17 and the agent guide. Wrote README and
+  M1-EVIDENCE.md; repackaged the VSIX and installed it in a new clean profile.
+  Unit 28/28, integration 24/24. Stopped safely; nothing left running.
+  The owner approved R3 (`emulator_wait` before the MVP) and the commit.

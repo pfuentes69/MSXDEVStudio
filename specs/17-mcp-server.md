@@ -93,6 +93,13 @@ panel, what it opens appears as a tab, what it writes reloads in the editor.
   file that does not exist yet, written with no `export` key, gets
   `defaultExport(path)` as `create_resource` does; an explicit `"export": null`
   is kept. It returns the problems of the file as saved.
+- `read_file`/`read_resource` return a content revision (`contentRevision`:
+  the first 16 hex digits of the text's SHA-256; `read_file` as a second text
+  block, `read_resource` and `write_resource` as a `revision` field).
+  `write_file`/`write_resource` take an optional `revision` and refuse the
+  write when the file on disk no longer has it (`'absent'` for a file that
+  does not exist), so an agent cannot overwrite an edit it never saw. Without
+  one, a write is unconditional, as before.
 - `write_file`/`write_resource` are refused when the renderer reports the
   file's tab dirty. Paths go through `projectPath` (relative, no `..`, no
   drive) and then `FsService`'s own root guard.

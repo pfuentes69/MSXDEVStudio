@@ -8,7 +8,7 @@ pushed or distributed.
 
 - Upstream revision: `ba08e8298a9531845ad7f4c5a28cbce96cb2b863` (the reviewed
   baseline), in the owner's fork, branch `vscode-feasibility`.
-- Inventory and versions: see `M1-EVIDENCE.md` §1.
+- Inventory and versions: see [M1-EVIDENCE.md](M1-EVIDENCE.md) §1.
 
 ## Findings that change how the prototype is built
 
@@ -78,11 +78,11 @@ pushed or distributed.
 Live status, evidence and blockers are tracked in [PROGRESS.md](PROGRESS.md);
 the boxes below are only ticked when an item passes in full.
 
-- [ ] EDH launches; VSIX installs in a clean profile
+- [x] EDH launches; VSIX installs in a clean profile
 - [ ] Tileset + dependent map share live data; edit/undo/redo/save/reload/external/split behave as documented
-- [ ] Native Apple Silicon export + compile of a real ROM; ROM boots in openMSX
-- [ ] Invalid asset/export and compiler error produce accurate failures; diagnostics navigate
-- [ ] Human commands and MCP tools share services; conflicting agent write rejected
-- [ ] Agent/tool loop: input sent, screenshot or memory evidence of a known change
-- [ ] Build, type check, focused tests pass; pre-existing failures listed separately
-- [ ] Setup, versions, limitations reproducible from the README
+- [x] Native Apple Silicon export + compile of a real ROM; ROM boots in openMSX
+- [x] Invalid asset/export and compiler error produce accurate failures; diagnostics navigate
+- [x] Human commands and MCP tools share services; conflicting agent write rejected
+- [x] Agent/tool loop: input sent, screenshot or memory evidence of a known change
+- [x] Build, type check, focused tests pass; pre-existing failures listed separately
+- [x] Setup, versions, limitations reproducible from the README

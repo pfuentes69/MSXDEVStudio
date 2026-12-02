@@ -42,7 +42,7 @@ export class EmulatorController implements vscode.Disposable {
       await bootControlled((tcl) => this.session.command(tcl))
     } catch (error) {
       this.session.stop()
-      throw new Error(`openMSX did not start: ${error instanceof Error ? error.message : String(error)}. Log: ${this.session.log.slice(-5).join(' | ')}`)
+      throw new Error(`openMSX did not start: ${error instanceof Error ? error.message : String(error)}. Log: ${this.session.log.slice(-5).join(' | ')}`, { cause: error })
     }
     this.changed.fire(this.status())
     return this.status()

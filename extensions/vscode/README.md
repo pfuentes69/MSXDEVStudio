@@ -1,0 +1,133 @@
+# MSXDEVStudio for VS Code (M1 feasibility prototype)
+
+A VS Code extension that brings part of MSXDEVStudio into VS Code: the tileset
+and map editors, the MSXgl build, openMSX, and the MCP server for agents. It
+reuses the desktop app's Electron-free code (`src/shared/`,
+`src/main/services/`) rather than copying it.
+
+This is a **prototype for personal use**. It is not published, and it covers
+only milestone M1 of `MSXDEVStudio-VSCode-Project-Proposal.md`. What it proves
+and what it does not is in [docs/M1-EVIDENCE.md](docs/M1-EVIDENCE.md). How it
+is built is in [docs/PLAN.md](docs/PLAN.md).
+
+## What it does
+
+- **Tileset and map editors.** `*.tiles.json` and `*.map.json` open in custom
+  editors (MSX Tileset / MSX Map). The VS Code text document is the only copy
+  of the data. A map and its tileset stay in step while you edit them, also in
+  split views and beside the JSON text. Undo, redo, save, revert and changes
+  made outside VS Code all work through VS Code's own document handling. A map
+  edit that has to change a tile (a fork) changes both files in one step, so
+  undoing it asks "Undo in 2 files".
+- **Build.** Export resources, Build, Rebuild, Clean and Cancel, as commands
+  and as tasks of type `msxdevstudio`. Unsaved project files are saved before a
+  build. The build fails if a resource fails to export, even when MSXgl itself
+  succeeds, because MSXgl would otherwise compile an outdated header. Errors
+  appear in the Problems panel and take you to the file and line.
+- **Run.** Build and Run builds, then boots the ROM in one openMSX session.
+  You and an agent use the same session.
+- **MCP server for agents.** The desktop app's MCP tools (`build`,
+  `read_resource`/`write_resource`, `emulator_*` and the rest), served over
+  HTTP on `127.0.0.1`. They act on the open project through the same code as
+  the commands. An agent's write is refused if the file has unsaved changes in
+  VS Code, or if it changed since the agent read it (the `revision` that
+  `read_file`/`read_resource` return).
+
+## Requirements
+
+Tested on macOS 26.7 (Apple Silicon) only. The exact versions are in
+[docs/M1-EVIDENCE.md](docs/M1-EVIDENCE.md).
+
+- VS Code 1.146 or later.
+- An MSXgl checkout (the folder that holds `engine/` and `tools/`). The
+  extension never modifies it.
+- Node.js on `PATH`, separate from VS Code's (Homebrew: `brew install node`).
+- On macOS: SDCC (`brew install sdcc`) and openMSX (`brew install openmsx`),
+  plus a native MSXhex built from MSXgl's own source (below). The tools that
+  come with MSXgl are Linux and Windows programs and do not run on a Mac.
+
+## Setup from source
+
+From `extensions/vscode`:
+
+```sh
+npm install                                        # run npm install at the repository root first
+sh scripts/build-native-tools.sh ~/path/to/MSXgl   # macOS: writes .native/bin/MSXhex
+npm run typecheck && npm test                      # unit tests (some run real builds)
+npm run package                                    # writes msxdevstudio-vscode-0.0.1.vsix
+code --install-extension msxdevstudio-vscode-0.0.1.vsix
+```
+
+To work on the extension itself, open `extensions/vscode` in VS Code and start
+the Extension Development Host. `npm run test:integration` runs the 24
+integration tests in a separate VS Code window. `MSXDEVSTUDIO_GREP="M1-D"` runs
+one group of them.
+
+Then set, in user or workspace settings:
+
+| Setting | Value |
+| --- | --- |
+| `msxdevstudio.msxglPath` | Your MSXgl checkout |
+| `msxdevstudio.hex2binPath` | macOS: the `.native/bin/MSXhex` built above |
+| `msxdevstudio.sdccBinDir` | Only if `sdcc` is not on `PATH` |
+| `msxdevstudio.nodePath` | Only if `node` is not on `PATH`. Never VS Code's own executable |
+| `msxdevstudio.openmsxPath` | Only if openMSX is not on `PATH` or in `/Applications` |
+| `msxdevstudio.mcp.enabled` | `true` to start the MCP server when the extension starts |
+| `msxdevstudio.mcp.port` | Default 47812. Give each VS Code window its own port |
+
+Tool paths can go in workspace settings (their scope is
+`machine-overridable`). **MSXDEVStudio: Check Toolchain** runs each tool and
+shows which one was found and where.
+
+Open a folder that contains a `.msxproj` (for example a copy of `demo_msx1`).
+
+## Commands
+
+All are under **MSXDEVStudio:** in the Command Palette.
+
+| Command | What it does |
+| --- | --- |
+| Open Prototype | Opens the project's map beside its tileset |
+| Open as JSON Text | Opens the active resource as text, beside the editor |
+| Check Toolchain | Runs each tool and reports what was found |
+| Export Resources | Exports `res/` to C headers, as a build does first |
+| Build / Rebuild / Clean | MSXgl's steps, through the desktop app's build service |
+| Build and Run in openMSX | Builds, then boots the ROM in the shared openMSX session |
+| Cancel Build / Stop openMSX | Stops the build, or closes openMSX |
+| Start / Stop MCP Server | Starts or stops the server for agents |
+| Write .mcp.json for Claude Code | Adds the server to the project's `.mcp.json` |
+
+## Using it with Claude Code
+
+1. Start the server (**Start MCP Server**, or `msxdevstudio.mcp.enabled`).
+2. Run **Write .mcp.json for Claude Code**, then start `claude` in the project
+   folder. Or pass the server on the command line:
+
+   ```sh
+   claude --mcp-config '{"mcpServers":{"msxdevstudio-vscode":{"type":"http","url":"http://127.0.0.1:47812/mcp"}}}'
+   ```
+
+The server listens on loopback only. It refuses requests from a browser
+(`Origin`) and with a foreign `Host`. The tools are the desktop app's; see
+`docs/claude.md` at the repository root.
+
+When you run `claude -p` from a script, close its standard input
+(`< /dev/null`). Otherwise it can wait for input and never call a tool.
+
+## Limitations
+
+- **Only two editors.** Tilesets and maps. Sprites, screens, meta-tiles,
+  worlds and music open as JSON text. The editors are simple canvas views
+  over the shared logic, not the desktop app's Vue editors.
+- **macOS needs native tools.** See Requirements. On macOS, `imgRules`
+  (MSXimg), DSK targets (msxtar) and the generated `build.sh` launchers do not
+  work. ROM projects do not need them.
+- **Run does not use MSXgl's `run` step.** It starts the shared openMSX
+  session instead, so you and the agent see the same emulator.
+- **Undoing a fork** offers "Undo this file", which can leave a map cell
+  pointing at a tile that no longer exists. The map view marks such cells.
+- **First edit rewrites the whole file.** Saving adds the default keys a
+  demo file leaves out, as a desktop save does. Nothing is lost, but the
+  first diff covers the whole file.
+- **One project per window.** One MCP port per window.
+- **Not tested on Windows or Linux.**

@@ -9,7 +9,6 @@
  * so what these canvases show is what the exporter writes.
  */
 
-import type { MapDoc } from '../../../../src/shared/msx/map'
 import { MSX1_PALETTE_RGB, grbToRgb, type Rgb } from '../../../../src/shared/msx/palette'
 import { TILE_SIZE, tilePixels, type TilesDoc } from '../../../../src/shared/msx/tile'
 import type { Operation, Point } from '../core/operations'

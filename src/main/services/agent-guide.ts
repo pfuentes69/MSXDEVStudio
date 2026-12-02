@@ -107,6 +107,10 @@ open**. Prefer them to the shell for these jobs:
   \`create_resource\` gives one (\`"export": null\` means none). They refuse to
   overwrite a file open with unsaved changes, so ask the user to save it, or
   call \`save_all\`.
+- \`read_file\` and \`read_resource\` also return a \`revision\`. Pass it to
+  \`write_file\` / \`write_resource\` and the write is refused if the file
+  changed since you read it (the user edited it, or another agent did): read
+  it again and reapply your change rather than overwriting theirs.
 - \`emulator_start\` after a build, wait ~10 s for C-BIOS, then
   \`emulator_screenshot\` and \`emulator_peek\` (VRAM: SCREEN 2 name table at
   0x1800) to *see* the result instead of assuming it. \`emulator_keys\` presses

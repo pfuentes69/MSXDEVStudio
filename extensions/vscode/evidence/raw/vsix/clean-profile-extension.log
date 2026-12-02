@@ -1,0 +1,4 @@
+2026-12-02T08:49:07.784Z Project: /Users/pedro/Development/MSX/MSXDEVStudio/extensions/vscode/.work/agent-demo/demo_msx1/demo.msxproj
+2026-12-02T08:49:07.786Z MCP server listening at http://127.0.0.1:47813/mcp for project /Users/pedro/Development/MSX/MSXDEVStudio/extensions/vscode/.work/agent-demo/demo_msx1
+2026-12-02T08:49:08.257Z MCP ← tools/list
+2026-12-02T08:49:08.263Z MCP → tools/list 200
