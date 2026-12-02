@@ -5,6 +5,7 @@
  * tile, choose the paint brush for flags mode), the tileset reference, map
  * size, and the export block Spec 07's converter reads.
  */
+import { ask } from '../dialogs'
 import { computed, ref, watch } from 'vue'
 import { mapEntities, mapExport } from '../../../../shared/msx/map'
 import { MODES } from '../../../../shared/msx/modes'
@@ -46,7 +47,7 @@ const tilesetOptions = computed(() =>
  */
 async function chooseTileset(path: string): Promise<void> {
   const placed = mapDoc.value.layers.some((layer) => layer.placements.length)
-  if (placed && !window.confirm('Changing the tileset removes every placed meta-tile from this map. Continue?')) {
+  if (placed && !await ask('Changing the tileset removes every placed meta-tile from this map. Continue?')) {
     return
   }
   await setTileset(props.session, path)

@@ -18,9 +18,10 @@ import { createPinia, type Pinia } from 'pinia'
 import { useTabsStore } from '../../../../src/renderer/src/stores/tabsStore'
 import { useProjectStore } from '../../../../src/renderer/src/stores/projectStore'
 import { setUndoRoute } from '../../../../src/renderer/src/editors/undo-route'
+import { ask, setDialogHost } from '../../../../src/renderer/src/editors/dialogs'
 import quantizeWorkerUrl from '../../../../src/renderer/src/workers/quantize.worker.ts?worker&url'
 import type { HostToVue, VueEditorState } from '../core/vue-protocol'
-import { installDocuments, lastRefusalReason, noteDirty, ownFileProblem, post, unsupportedChannels } from './documents'
+import { askHost, installDocuments, lastRefusalReason, noteDirty, ownFileProblem, post, unsupportedChannels } from './documents'
 
 /**
  * Lets the desktop start its workers from the extension's files.
@@ -122,9 +123,10 @@ export function colors(): VueEditorState['colors'] {
 
 /** The parts of the reported state every editor has. */
 let confirmProbe: VueEditorState['confirmProbe']
+let askProbe: VueEditorState['askProbe']
 
-export function commonState(): Pick<VueEditorState, 'unsupported' | 'lastRefusal' | 'colors' | 'fileProblem' | 'confirmProbe'> {
-  return { unsupported: unsupportedChannels(), lastRefusal: lastRefusalReason(), colors: colors(), fileProblem: ownFileProblem.value, confirmProbe }
+export function commonState(): Pick<VueEditorState, 'unsupported' | 'lastRefusal' | 'colors' | 'fileProblem' | 'confirmProbe' | 'askProbe'> {
+  return { unsupported: unsupportedChannels(), lastRefusal: lastRefusalReason(), colors: colors(), fileProblem: ownFileProblem.value, confirmProbe, askProbe }
 }
 
 export interface Mounted {
@@ -147,6 +149,8 @@ export async function mountEditor(options: {
 }): Promise<Mounted> {
   followVsCodeTheme()
   routeUndoToVsCode()
+  // The editors' questions: `window.confirm` answers "no" unasked in a webview.
+  setDialogHost({ confirm: askHost })
   await allowResourceWorkers()
   const init = await installDocuments((message) => {
     if (message.type !== 'test') return
@@ -154,6 +158,13 @@ export async function mountEditor(options: {
       const started = Date.now()
       const result = window.confirm('confirm probe (integration test)')
       confirmProbe = { result, ms: Date.now() - started }
+    }
+    if (message.op === 'askProbe') {
+      void ask('ask probe (integration test)').then((answer) => {
+        askProbe = answer
+        void options.onTest({ type: 'test', op: 'state' })
+      })
+      return
     }
     void options.onTest(message)
   })

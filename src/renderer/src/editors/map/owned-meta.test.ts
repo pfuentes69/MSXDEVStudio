@@ -282,7 +282,7 @@ describe('placing one on a map', () => {
     const session = await open(() => mapSession(MAP))
     pickMeta(session, ROCK)
     placeMetaAt(session, 2, 3)
-    switchToBanked(session)
+    await switchToBanked(session)
     const tileset = useTilesetStore().patternDoc(TILES)!
     expect(isBanked(tileset)).toBe(true)
     const cell = tileset.metas[0].cells[0]
@@ -360,7 +360,7 @@ describe('placing one on a map', () => {
 describe('an indexed layer', () => {
   it('is meta-tiles only: painting tiles on it is refused, and says why', async () => {
     const session = await open(() => mapSession(MAP))
-    setIndexed(session, 0, true)
+    await setIndexed(session, 0, true)
     const before = doc(session)
     paintDrag(session, [{ x: 1, y: 1 }])
     expect(doc(session)).toBe(before)
@@ -371,16 +371,16 @@ describe('an indexed layer', () => {
     files[MAP] = JSON.stringify({ version: 1, tileset: TILES, width: 8, height: 8, layers: [{ name: 'bg', data: new Array(64).fill(2) }] })
     const session = await open(() => mapSession(MAP))
     ;(window.confirm as ReturnType<typeof vi.fn>).mockReturnValueOnce(false)
-    setIndexed(session, 0, true)
+    await setIndexed(session, 0, true)
     expect(doc(session).layers[0].indexed).toBeUndefined()
-    setIndexed(session, 0, true)
+    await setIndexed(session, 0, true)
     expect(doc(session).layers[0].indexed).toBe(true)
     expect(doc(session).layers[0].data.every((tile) => tile === 0)).toBe(true)
   })
 
   it('places meta-tiles over each other, the later one on top', async () => {
     const session = await open(() => mapSession(MAP))
-    setIndexed(session, 0, true)
+    await setIndexed(session, 0, true)
     pickMeta(session, ROCK)
     placeMetaAt(session, 0, 0)
     placeMetaAt(session, 1, 0)
@@ -402,7 +402,7 @@ describe('an indexed layer', () => {
 
   it('has nothing to bake into', async () => {
     const session = await open(() => mapSession(MAP))
-    setIndexed(session, 0, true)
+    await setIndexed(session, 0, true)
     pickMeta(session, ROCK)
     placeMetaAt(session, 0, 0)
     setBaked(session, true)

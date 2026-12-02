@@ -122,10 +122,8 @@ When you run `claude -p` from a script, close its standard input
 - **Three editors so far.** The desktop's sprite, tileset and map editors
   ([docs/R1-VUE-SPIKE.md](docs/R1-VUE-SPIKE.md),
   [docs/R2-CROSS-FILE-DESIGN.md](docs/R2-CROSS-FILE-DESIGN.md)).
-  **Their confirmation questions do not appear**: a webview cannot show
-  `window.confirm`, which answers "no" by itself. A map opened after its
-  tileset was reorganized is therefore not renumbered on open (the build
-  still replays the log). Their toolbar Undo/Redo are VS Code's undo and redo, and
+  Their questions (renumber this map? delete these tiles?) appear as VS Code
+  dialogs. Their toolbar Undo/Redo are VS Code's undo and redo, and
   are always enabled. The sprite list's sheet import imports into the open
   file only (the desktop's can pick any file). While a file's JSON text does
   not parse, its editor shows the last valid version, says so, and changes

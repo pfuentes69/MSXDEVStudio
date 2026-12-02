@@ -60,6 +60,9 @@ interface Attached {
 export class VueEditorHost implements vscode.Disposable {
   private readonly attached = new Set<Attached>()
   private readonly subscriptions: vscode.Disposable[] = []
+  /** Test hook: when set, dialogs are answered with it instead of shown, and recorded. */
+  private dialogAnswer: boolean | null = null
+  private readonly dialogs: string[] = []
 
   constructor(
     private readonly extensionUri: vscode.Uri,
@@ -116,6 +119,16 @@ export class VueEditorHost implements vscode.Disposable {
 
   lastState(uri: vscode.Uri, index = 0): VueEditorState | null {
     return this.views(uri)[index]?.state ?? null
+  }
+
+  /** Answers every editor question with `answer` instead of showing it (null: show them again). */
+  answerDialogs(answer: boolean | null): void {
+    this.dialogAnswer = answer
+  }
+
+  /** The questions the editors asked, in order. */
+  askedDialogs(): string[] {
+    return [...this.dialogs]
   }
 
   // ── messages ────────────────────────────────────────────────────────────
@@ -204,6 +217,13 @@ export class VueEditorHost implements vscode.Disposable {
           }
           return { path, kind: resourceKindOf(path), out }
         })
+      }
+      // An editor's yes/no question (`editors/dialogs.ts`): a modal dialog, as `window.confirm` is on the desktop.
+      case 'dialog:confirm': {
+        const { message } = args as { message: string }
+        this.dialogs.push(message)
+        if (this.dialogAnswer !== null) return this.dialogAnswer
+        return (await vscode.window.showWarningMessage(message, { modal: true }, 'OK')) === 'OK'
       }
       // MSXimg's help text: the tool does not run on macOS (M1-EVIDENCE.md finding 9).
       case 'resources:msximgHelp':

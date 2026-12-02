@@ -11,6 +11,7 @@
  * Registered for the `world.json` compound extension in `editors/bootstrap.ts`.
  * All the logic is in `./session.ts` and `shared/msx/world.ts`.
  */
+import { ask } from '../dialogs'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useWheelZoom } from '../../composables/useWheelZoom'
 import { colRowOf, neighbours, roomIds, NO_ROOM } from '../../../../shared/msx/world'
@@ -198,12 +199,12 @@ function submitType(): void {
   newType.value = ''
 }
 
-function confirmRemoveType(type: string): void {
+async function confirmRemoveType(type: string): Promise<void> {
   const index = world.value.entityTypes.indexOf(type)
   const after = world.value.entityTypes.length - index - 1
   if (
     after > 0 &&
-    !window.confirm(`Removing "${type}" renumbers the ${after} type${after === 1 ? '' : 's'} after it — code that uses the numbers rather than the _ENT_ defines will break. Continue?`)
+    !await ask(`Removing "${type}" renumbers the ${after} type${after === 1 ? '' : 's'} after it — code that uses the numbers rather than the _ENT_ defines will break. Continue?`)
   ) {
     return
   }

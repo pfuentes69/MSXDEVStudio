@@ -77,9 +77,12 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
     for `*.map.json`; fork, edit in place, split undo, and D9 (a reorder
     renumbers every open map in the same undo step) all proven; `fs:write`
     now means write-and-save; the map saves its tileset. 57 passing.
-15. **Decision needed (owner): desktop dialogs in a webview.**
-    `window.confirm` returns false unasked (23 calls in the editors). One
-    test is pending it. See R2-CROSS-FILE-DESIGN.md, step 3.
+15. ~~Desktop dialogs in a webview~~ Done 2 December (owner's choice: an
+    async `ask()` seam, `editors/dialogs.ts`): the editors' 22 questions are
+    VS Code modal dialogs; a closed map asks, then replays. 59/59.
+16. **Next: R2 step 4**, the meta-tile and pose editors, meta removal (in a
+    `transaction`), and the unlocked sheet import (R2-CROSS-FILE-DESIGN.md
+    section 6).
 
 ## Blockers
 
@@ -243,3 +246,6 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   via the host, "open" = shown in a tab, and `window.confirm` returning false
   in webviews (decision needed). Integration 57 passing + 1 pending (twice),
   renderer 410/410, root check clean.
+- **2026-12-02 (session 2, dialogs):** `ask()` seam for the editors'
+  questions; 22 `window.confirm` calls converted, six functions made async.
+  VS Code shows them as modal dialogs. Integration 59/59, renderer 412/412.

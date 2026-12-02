@@ -21,6 +21,7 @@
  * report themselves through `provideOpenMaps`, not through an import.
  */
 
+import { ask } from './dialogs'
 import { normalizeMap, removeMetaRef, type MapDoc } from '../../../shared/msx/map'
 import { removeMeta, type RemovedMeta } from '../../../shared/msx/meta-owned'
 import { replayReorders, samePath } from '../../../shared/map-editor'
@@ -164,7 +165,7 @@ export async function removeMetaFromTileset(
   if (
     placements &&
     !confirmed &&
-    !window.confirm(
+    !await ask(
       `Remove ${fileName(meta)} from ${fileName(tileset)}? ${names} ${uses.length === 1 ? 'uses' : 'use'} it, and ` +
         `${placements === 1 ? 'its placement goes' : `its ${placements} placements go`} with it — a map cannot place a ` +
         `meta-tile its tileset does not have. Its tiles go too, except those a map still shows.`

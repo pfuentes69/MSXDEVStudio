@@ -2,8 +2,8 @@
 
 Status: **approved by the owner on 2 December 2026**, including open
 questions 1, 2 and 5 below. Follows [R1-VUE-SPIKE.md](R1-VUE-SPIKE.md)
-section 6. **Steps 1–3 done** (section 8), with one test pending a
-decision on desktop dialogs (step 3, below).
+section 6. **Steps 1–3 done** (section 8), including the desktop dialogs
+(the owner chose an async `ask()` seam).
 
 ## 1. The problem
 
@@ -335,9 +335,23 @@ map):
     false at once, showing nothing; the webview sandbox has no
     `allow-modals` (test `R2s3.confirm`). The map asks before replaying a
     closed map's missed reorders, so in VS Code it always "declines". The
-    editors have 23 `window.confirm` calls (10 in the map session), and all
-    of them would answer "no" unasked. The test "a closed map replays the
-    reorder when it opens" is pending this decision.
+    editors had 22 `window.confirm` calls (9 in the map session), and all
+    of them would answer "no" unasked. **Fixed (the owner's choice: an async
+    seam).**
+    - Desktop: `editors/dialogs.ts` provides `ask(message)`, which is
+      `window.confirm` unless a host installs a dialog. All 22 calls became
+      `await ask(...)`, and six synchronous functions became async
+      (`switchToBanked`, `switchToRepeat`, `rebuildBanks`, `setIndexed`,
+      `bankPicture`, `reserveBitmapTile0`), with their tests awaiting them.
+      Renderer tests 412/412.
+    - VS Code: the webview installs a host that asks the extension, which
+      shows a modal warning with an OK button. The integration tests answer
+      through a hook (`answerDialogs`) and check which questions were asked.
+      The closed-map test now sees the map ask "…reorganized 1 time since
+      this map was last opened…" and then renumber its 453 cells as an
+      unsaved edit, as on the desktop.
+    - The workbench's own confirms (explorer, git, project settings) were
+      left alone: they never run in a webview.
 - **Risks 3 and 4, measured.**
   - A fork sends about 29 KB (the 9.5 KB map and the 19 KB tileset), and
     the fork test, undo and both tabs updating included, takes about 220 ms.
@@ -349,5 +363,5 @@ map):
   failed every undo test, the M1 ones included, and the next run with
   `caffeinate -d -i` passed. Run the suite with `caffeinate -d -i` and leave
   the machine alone.
-- **Tests:** 8 new (and the confirm measurement), 1 pending; 57 passing
-  overall, twice in clean runs.
+- **Tests:** 11 in the group (the dialog ones included), none pending; 59
+  passing overall.

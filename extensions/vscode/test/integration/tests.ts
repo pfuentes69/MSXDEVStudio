@@ -112,6 +112,8 @@ export function defineTests(): void {
     const extension = vscode.extensions.getExtension<ExtensionApi>('msxdevstudio-local.msxdevstudio-vscode')
     assert.ok(extension, 'the extension under development is installed in the host')
     api = await extension.activate()
+    // An editor's question is a modal dialog, which a test cannot click: answer yes, and record them.
+    api.vueEditors.answerDialogs(true)
     api.coordinator.onDidPost(({ view, message }) => {
       if (message.type === 'snapshot') snapshots.set(view.id, message.snapshot)
     })
@@ -938,6 +940,14 @@ export function defineTests(): void {
       assert.equal(state.confirmProbe?.result, false)
     })
 
+    it("so the editors ask through ask(), which VS Code answers with a modal dialog", async () => {
+      const asked = vue().askedDialogs().length
+      void vue().nextState(MAP, { type: 'test', op: 'askProbe' })
+      const state = await settleOn(MAP, (candidate) => candidate.askProbe !== undefined, 'the answer')
+      assert.equal(state.askProbe, true, 'the answer the dialog gave')
+      assert.deepEqual(vue().askedDialogs().slice(asked), ['ask probe (integration test)'])
+    })
+
     it('the map opens with its tileset, read through the bridge', () => {
       assert.equal(mapFirst.error, null)
       assert.equal(mapFirst.tileset, 'res/tiles.tiles.json')
@@ -1040,9 +1050,26 @@ export function defineTests(): void {
       await settleOn(MAP, (state) => !state.loading && state.text === mapFirst.text, 'the map tab to reopen')
     })
 
-    // Pending the owner's decision on desktop dialogs: the map asks with
-    // window.confirm before it replays, and in a webview that returns false.
-    it.skip('a closed map replays the reorder when it opens (needs a dialog seam)', () => undefined)
+    it('a closed map asks, then replays the reorder when it opens', async () => {
+      const mapTabs = vscode.window.tabGroups.all.flatMap((group) => group.tabs).filter((tab) => (tab.input as { uri?: vscode.Uri } | undefined)?.uri?.toString() === MAP.toString())
+      await vscode.window.tabGroups.close(mapTabs)
+      await until(() => vue().viewsOf(MAP) === 0, 'the map tab to close')
+      const mapOnDisk = disk(MAP)
+      const level35 = (JSON.parse(mapOnDisk) as MapDoc).layers[0].data.filter((tile) => tile === 35).length
+      await vue().nextState(TILES, { type: 'test', op: 'reorder', from: 35, to: 36 })
+      await until(() => (json<{ reorderLog: unknown[] }>(TILES).reorderLog?.length ?? 0) > 1, 'the reorder')
+      await vue().nextState(TILES, { type: 'test', op: 'save' })
+      await until(() => !doc(TILES).isDirty, 'the tileset save')
+      const asked = vue().askedDialogs().length
+      await vscode.commands.executeCommand('vscode.openWith', MAP, MAP_VUE_VIEW_TYPE, vscode.ViewColumn.Two)
+      await until(() => doc(MAP).getText() !== mapOnDisk, 'the map to replay the reorder on open')
+      assert.match(vue().askedDialogs().slice(asked).join('\n'), /reorganized 1 time since this map was last opened/, 'it asked first, as on the desktop')
+      assert.equal(mapCells(MAP).filter((tile) => tile === 36).length, level35, 'its 35s became 36')
+      assert.equal(mapCells(MAP).filter((tile) => tile === 35).length, 0)
+      assert.equal(doc(MAP).isDirty, true, 'the renumbering is an unsaved edit')
+      record('R2s3.closedReplay', { asked: true, renumbered: level35 })
+      await restoreAll()
+    })
 
     it("the map's own Save writes the map and its tileset together", async () => {
       const count = json<TilesDoc>(TILES).count

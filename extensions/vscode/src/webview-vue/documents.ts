@@ -73,6 +73,11 @@ function checkOwnText(text: string): void {
   }
 }
 
+/** A yes/no question for the user, shown by VS Code as a modal dialog (`editors/dialogs.ts`). */
+export async function askHost(message: string): Promise<boolean> {
+  return (await forward('dialog:confirm', { message })) === true
+}
+
 export function unsupportedChannels(): string[] {
   return [...unsupported]
 }

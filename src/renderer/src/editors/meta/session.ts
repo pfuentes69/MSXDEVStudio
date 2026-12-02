@@ -21,6 +21,7 @@
  * `metas` list is local to the map.
  */
 
+import { ask } from '../dialogs'
 import { shallowReactive } from 'vue'
 import type { AnimationBackground } from '../../../../shared/animation-playback'
 import {
@@ -376,7 +377,7 @@ export async function setTileset(session: MetaSession, tilesetPath: string): Pro
  * and metas drawn with this tileset renumber — live if they are open, on their
  * next open if they are not.
  */
-export function reserveBitmapTile0(session: MetaSession): void {
+export async function reserveBitmapTile0(session: MetaSession): Promise<void> {
   const store = useTilesetStore()
   const tileset = store.bitmapDoc(session.tilesetPath)
   if (!tileset || tileset.reserveTile0) return
@@ -385,7 +386,7 @@ export function reserveBitmapTile0(session: MetaSession): void {
     return
   }
   if (
-    !window.confirm(
+    !await ask(
       `Reserve tile 0 in "${session.tilesetPath}" for transparency? Every tile shifts up by one, ` +
         'and the maps and meta-tiles drawn with it are renumbered to match.'
     )

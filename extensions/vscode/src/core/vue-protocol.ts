@@ -37,8 +37,10 @@ export type HostToVue =
   | { type: 'test'; op: 'paint'; x: number; y: number; role?: 'fg' | 'bg'; write?: 'fork' | 'edit' }
   /** The map editor: set one cell of layer 0 (a change to the map alone). */
   | { type: 'test'; op: 'setCell'; x: number; y: number; tile: number }
-  /** Calls `window.confirm`, as the desktop editors do, and reports what came back. */
+  /** Calls `window.confirm`, and reports what came back. */
   | { type: 'test'; op: 'confirmProbe' }
+  /** Asks through `ask()`, as the desktop editors now do, and reports the answer. */
+  | { type: 'test'; op: 'askProbe' }
   /** The tileset editor: move tile `from` to `to`, as dragging it in the grid does. */
   | { type: 'test'; op: 'reorder'; from: number; to: number }
   | { type: 'test'; op: 'state' }
@@ -111,6 +113,8 @@ export interface VueEditorState {
   fileProblem?: string | null
   /** What the last `confirmProbe` got from `window.confirm`, and how long it took. */
   confirmProbe?: { result: boolean; ms: number }
+  /** What the last `askProbe` got from `ask()`. */
+  askProbe?: boolean
   /** The last refusal the host sent, if any. */
   lastRefusal?: string
   /** What the last `readOther` test read. */

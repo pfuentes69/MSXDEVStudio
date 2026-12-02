@@ -159,7 +159,7 @@ describe('moving a selection', () => {
   it('refuses an indexed layer, whose grid is not its content', async () => {
     files[MAP] = mapFile(new Array(64).fill(0))
     const session = await openMap()
-    setIndexed(session, 0, true)
+    await setIndexed(session, 0, true)
     setSelection(session, { x: 0, y: 0 }, { x: 1, y: 1 })
     expect(liftSelection(session)).toBe(false)
     expect(session.status).toMatch(/indexed/)

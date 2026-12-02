@@ -7,6 +7,7 @@
  * one ImageData of 16 384 pixels plus a `drawImage` per tile row). If that ever
  * shows up while painting, cache the sheet and repaint only the edited tile.
  */
+import { ask } from '../dialogs'
 import { computed, onBeforeUnmount, onMounted, ref, watchEffect } from 'vue'
 import Icon from '../../components/Icon.vue'
 import { paletteToRgb } from '../../../../shared/msx/palette'
@@ -49,7 +50,7 @@ const sharedStart = computed(() => MAX_TILES - props.session.doc.sharedTiles)
  * Spec 10 remap seam — worth one confirmation. One for the whole selection,
  * not one per tile: a marquee of twenty is a single decision.
  */
-function confirmDelete(): void {
+async function confirmDelete(): Promise<void> {
   const doomed = props.session.selection.length ? props.session.selection : [props.session.active]
   // Say no before asking, not after the user has agreed.
   if (refuseDelete(props.session, doomed)) return
@@ -57,7 +58,7 @@ function confirmDelete(): void {
     doomed.length === 1
       ? `Delete tile ${doomed[0]}?`
       : `Delete ${doomed.length} tiles (${Math.min(...doomed)}–${Math.max(...doomed)})?`
-  if (window.confirm(`${what} Maps and blocks using them fall back to tile 0, and the tiles around them are renumbered to close the gap.`)) {
+  if (await ask(`${what} Maps and blocks using them fall back to tile 0, and the tiles around them are renumbered to close the gap.`)) {
     deleteTiles(props.session, doomed)
   }
 }
@@ -152,7 +153,7 @@ function onMove(event: PointerEvent): void {
   if (anchor !== null && hover.value !== null) marqueeTo(hover.value)
 }
 
-function onUp(): void {
+async function onUp(): Promise<void> {
   const from = dragFrom
   const to = dropTarget.value
   dragFrom = null
@@ -162,7 +163,7 @@ function onUp(): void {
   // Renumbering breaks every map drawn with this set; Spec 10 replays the
   // mapping the editor publishes (see `shared/tile-editor.ts`).
   if (
-    !window.confirm(
+    !await ask(
       `Move tile ${from} to ${to}?\n\nThis renumbers every tile in between. Maps that reference this ` +
         `tileset must be remapped — the map editor replays the change for maps it has open, and the ` +
         `renumbering is recorded in the file for the rest.`

@@ -8,6 +8,7 @@
  * here knows a hardware rule.
  */
 
+import { ask } from '../dialogs'
 import { shallowReactive, shallowRef } from 'vue'
 import type { TileMode } from '../../../../shared/msx/modes'
 import type { ImportResult } from '../../composables/useImageImport'
@@ -1172,7 +1173,7 @@ function detachStep(session: TileSession, path: string, used: ReadonlySet<number
 async function removeMetasForReplace(session: TileSession): Promise<boolean> {
   const names = session.doc.metas.map((binding) => fileOf(binding.path).replace(/\.meta-tiles\.json$/, ''))
   if (
-    !window.confirm(
+    !await ask(
       `Replacing the whole tileset removes its ${names.length === 1 ? 'meta-tile' : `${names.length} meta-tiles`} ` +
         `(${names.join(', ')}), and takes their placements off every map drawn with it — otherwise they would rebuild ` +
         'their art over the new picture the next time the tileset opens. Their art stays in their own files; ' +
