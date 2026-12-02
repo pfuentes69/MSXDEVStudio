@@ -49,8 +49,12 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
    the sprite session; the VS Code glue routes the buttons to VS Code's
    undo/redo and ignores the editor's own Ctrl+Z (VS Code's keybinding does
    it). 2 more R1 tests (31/31 overall).
-7. **Next:** R1-VUE-SPIKE.md section 5, item 2: the theme stylesheet mapping
-   the desktop's `--color-*` to `--vscode-*`.
+7. ~~Theme stylesheet~~ Done 2 December: `src/webview-vue/vscode-theme.css`;
+   the editor follows the user's VS Code theme exactly (test `R1.theme`,
+   dark → light). 32/32 integration.
+8. **Next:** R1-VUE-SPIKE.md section 5, items 3–4: the desktop's App-level
+   dialogs (sheet import, image import) and why the custom editor did not
+   open by default.
 
 ## Blockers
 
@@ -193,3 +197,6 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   Code's undo/redo, with a keystroke guard so Ctrl+Z is not undone twice
   (test checked by disabling the guard). Integration 31/31, renderer
   402/402, root check clean.
+- **2026-12-02 (session 2, theme):** `vscode-theme.css` maps the desktop's
+  colour variables to VS Code's; the webview reports resolved colours and a
+  test switches the theme and checks they follow. Integration 32/32.

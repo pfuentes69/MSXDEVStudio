@@ -10,6 +10,7 @@
 
 import '../../../../src/renderer/src/theme.css'
 import '../../../../src/renderer/src/icons.css'
+import './vscode-theme.css'
 import { createApp, h, watch } from 'vue'
 import { createPinia } from 'pinia'
 import { serializeResource } from '../../../../src/shared/msx/resource'
@@ -31,13 +32,27 @@ function stateOf(session: SpriteSession): VueEditorState {
     error: session.error,
     text: serialized(session),
     sprites: doc(session).sprites.length,
-    unsupported: unsupportedChannels()
+    unsupported: unsupportedChannels(),
+    colors: colors()
+  }
+}
+
+function colors(): VueEditorState['colors'] {
+  const style = getComputedStyle(document.documentElement)
+  const value = (name: string): string => style.getPropertyValue(name).trim()
+  return {
+    text: value('--color-text'),
+    vscodeForeground: value('--vscode-foreground'),
+    accent: value('--color-accent'),
+    vscodeButton: value('--vscode-button-background'),
+    theme: document.documentElement.dataset.theme ?? ''
   }
 }
 
 /**
- * The desktop's own light and dark themes (theme.css), picked to match VS
- * Code's. Its colours are the desktop's, not the user's VS Code theme.
+ * Colours come from the user's VS Code theme (vscode-theme.css). This only
+ * tells the desktop's stylesheet which kind of theme it is, for what the
+ * variables don't cover: `color-scheme` (scrollbars, native form controls).
  */
 function followVsCodeTheme(): void {
   const apply = (): void => {

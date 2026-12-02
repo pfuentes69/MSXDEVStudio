@@ -582,6 +582,30 @@ export function defineTests(): void {
       record('R1.undoButtons', { undoClean: true, redone: true })
     })
 
+    it("takes its colours from the user's VS Code theme, and follows a theme change", async () => {
+      const ask = (): Promise<VueEditorState> => vue().nextState(SPRITES, { type: 'test', op: 'state' })
+      const before = (await ask()).colors
+      assert.ok(before.vscodeForeground, 'VS Code sets its theme variables on the webview')
+      assert.equal(before.text, before.vscodeForeground)
+      assert.equal(before.accent, before.vscodeButton)
+      const workbench = vscode.workspace.getConfiguration('workbench')
+      const previous = workbench.inspect<string>('colorTheme')?.globalValue
+      const other = before.theme === 'light' ? 'Default Dark Modern' : 'Default Light Modern'
+      await workbench.update('colorTheme', other, vscode.ConfigurationTarget.Global)
+      try {
+        const after = await until(async () => {
+          const now = (await ask()).colors
+          return now.vscodeForeground !== before.vscodeForeground ? now : null
+        }, 'the webview to receive the new theme')
+        assert.equal(after.text, after.vscodeForeground)
+        assert.equal(after.accent, after.vscodeButton)
+        assert.notEqual(after.theme, before.theme, 'color-scheme follows the kind of theme')
+        record('R1.theme', { before, after })
+      } finally {
+        await workbench.update('colorTheme', previous, vscode.ConfigurationTarget.Global)
+      }
+    })
+
     it("the editor's Ctrl+Z handler does not undo a second time beside VS Code's keybinding", async () => {
       const before = doc(SPRITES).getText()
       await vue().nextState(SPRITES, { type: 'test', op: 'ctrlZ' })

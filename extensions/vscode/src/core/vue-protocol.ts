@@ -50,4 +50,6 @@ export interface VueEditorState {
   sprites: number
   /** Channels the editor called that nothing answered, in order of first use. */
   unsupported: string[]
+  /** Desktop colour variables as the page resolves them, beside the VS Code ones they should equal. */
+  colors: { text: string; vscodeForeground: string; accent: string; vscodeButton: string; theme: string }
 }

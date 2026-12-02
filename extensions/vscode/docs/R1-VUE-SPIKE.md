@@ -27,7 +27,8 @@ state across files and will cost more than the sprite editor did (section 6).
 | Message protocol | `src/core/vue-protocol.ts` | ~50 lines |
 | Custom editor provider | `src/host/vue-editors.ts` | ~200 lines |
 | Vite build | `vite.webview.config.mts`, `npm run build:vue` | — |
-| Integration tests | `test/integration/tests.ts`, group "R1" | 7 tests |
+| Integration tests | `test/integration/tests.ts`, group "R1" | 8 tests |
+| Theme mapping (added after the spike) | `src/webview-vue/vscode-theme.css` | ~40 lines |
 | Undo route (added after the spike) | `src/renderer/src/editors/undo-route.ts` (repository root), used by the sprite session | ~35 lines |
 
 The webview bundle is 153 KB of JavaScript (Vue, Pinia and the editor), a
@@ -123,10 +124,17 @@ copy):
    is fine for a sprite sheet. Large maps and screens should be measured
    before relying on it, and if it's too slow, send a minimal text diff
    instead.
-6. **Theming.** The editor uses the desktop's own light and dark colours
-   (`theme.css`), switched by VS Code's body class. To match the user's VS Code
-   theme exactly, map the desktop's `--color-*` variables to `--vscode-*`
-   variables in one stylesheet.
+6. **Theming.** At first the editor used the desktop's own light and dark
+   colours (`theme.css`), switched by VS Code's body class, and they differed
+   slightly from the VS Code theme (text `#cccccc` against VS Code's
+   `#bfbfbf`). The owner noticed. **Fixed 2 December:**
+   `src/webview-vue/vscode-theme.css` points the desktop's `--color-*`
+   variables at VS Code's `--vscode-*` ones, chosen by what each one paints:
+   the accent fills the active tool button, so it is VS Code's button colour;
+   the inactive-tab colour is the background of inputs, so it is the input
+   colour. The editor needed no change. An integration test checks that the
+   resolved colours equal VS Code's, then switches the theme from dark to
+   light and checks they follow (`R1.theme`).
 7. **Desktop-only surfaces.** Two features did nothing, as expected:
    - The sprite list's "Import sheet" button. Its dialog is rendered by the
      desktop's `App.vue`, which the webview doesn't have.
@@ -161,7 +169,8 @@ copy):
 
 1. ~~An undo/redo hook in the editor sessions (finding 4)~~ Done 2 December
    for the sprite session (`editors/undo-route.ts`).
-2. A theme stylesheet mapping `--color-*` to `--vscode-*` (finding 6).
+2. ~~A theme stylesheet mapping `--color-*` to `--vscode-*` (finding 6)~~
+   Done 2 December (`src/webview-vue/vscode-theme.css`).
 3. Hosts in the webview for the desktop's App-level dialogs, or VS Code
    replacements: sheet import and image import (finding 7).
 4. Finding 8: why the custom editor did not open by default.
