@@ -6,19 +6,44 @@ session.
 
 ## Current status
 
-**Milestone M1: approved by the owner on 2 December. R2 (every desktop editor in VS Code) complete the same day.** All eight acceptance
-items pass, including the owner's manual checks under item 2. R3
-(`emulator_wait`) is done.
-The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
+**M1 approved (2 December). R2 complete (every desktop editor runs in VS
+Code), checked by the owner by eye. The MVP items R2 left are done (D12,
+minimal edits, the MSX Resources view).** Reports:
+[M1-EVIDENCE.md](M1-EVIDENCE.md), [R1-VUE-SPIKE.md](R1-VUE-SPIKE.md),
+[R2-CROSS-FILE-DESIGN.md](R2-CROSS-FILE-DESIGN.md),
+[UPSTREAM-ISSUES.md](UPSTREAM-ISSUES.md).
 
 | Field | Value |
 | --- | --- |
-| Last session | 2 December 2026 (session 2) |
-| Branch | `vscode-feasibility`, local only. Session 1's work is commit `bd890c5`. Session 2's work is the commit after it |
-| Upstream baseline | `ba08e8298a9531845ad7f4c5a28cbce96cb2b863` (the reviewed commit) |
-| Committed in session 2 | `README.md`, `docs/M1-EVIDENCE.md`, PLAN/PROGRESS updates, `evidence/agent/*`, `evidence/raw/vsix/`, new integration log and screenshots, `package.json` (package script), two lint fixes in `src/`; at the root `eslint.config.mjs`, `docs/claude.md`, `specs/17-mcp-server.md`, `src/main/services/agent-guide.ts` |
-| Processes left running | None (the test VS Code instances, the agent CLI and openMSX were stopped) |
-| Note | `npm run test:integration` now rebuilds the test bundle (`esbuild.mjs --tests`); before 2 December it ran whatever `dist-test/` held |
+| Last session | 2 December 2026 (session 2), stopped at the owner's request |
+| Branch | `vscode-feasibility`, local only, nothing pushed. Last commit: the "safe stop" docs commit after `719e3db` |
+| Upstream | `GaragusoPD/MSXDEVStudio` (fork parent), added locally as remote `upstream` (read-only); its `main` = our baseline `ba08e82` |
+| Working tree | Clean |
+| Processes left running | None |
+| Tests at stop | Integration 63/63 (twice, `caffeinate -d -i`); extension unit 21/21; shared+renderer 1592/1592; main: the 60 macOS ENOEXEC failures of the baseline, none new; root `npm run check` clean |
+
+## Resume here (next session)
+
+Present these options to the owner and let them choose:
+
+1. **Look at the new MSX Resources view and New Resource prompts.** Not yet
+   checked by eye; a few minutes in a clean profile.
+2. **The panels still missing in VS Code.** Resource thumbnails in the view
+   (the desktop's `resource-thumbnails`), the image import panel
+   (`imgRules`; MSXimg does not run on macOS, M1 finding 9), and the
+   emulator panel. The MCP `emulator_*` tools and Build and Run cover part
+   of the last one.
+3. **An upstream PR** to `GaragusoPD/MSXDEVStudio` with the desktop-side
+   improvements made for the extension (listed in UPSTREAM-ISSUES.md). They
+   change no desktop behaviour and the desktop's tests cover them. Improvements,
+   not bug fixes, so only if the owner wants it.
+4. **Packaging and polish for the MVP.** Release notes, the README as a user
+   guide, real icons for the editors, a `homepage`/repository URL in
+   `package.json`, and a Windows/Linux test run (only macOS is tested).
+5. **Known rough edges to decide on.**
+   - VS Code's undo command is routed by focus, which makes the test suite
+     need the display awake.
+   - The desktop's per-tab undo became per-document undo (accepted in R2).
 
 ## M1 acceptance checklist
 
@@ -292,3 +317,6 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   on a 1.75 MB map); `shared/msx/new-resource.ts` and the MSX Resources view
   with New Resource / New Tiled Screen. Integration 63/63 twice, shared and
   renderer 1592/1592.
+- **2026-12-02 (session 2, stop):** Stopped at the owner's request with a
+  clean tree and nothing running; "Resume here" lists the next steps to
+  propose.
