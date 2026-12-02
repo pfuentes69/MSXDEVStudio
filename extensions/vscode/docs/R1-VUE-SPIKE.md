@@ -27,7 +27,8 @@ state across files and will cost more than the sprite editor did (section 6).
 | Message protocol | `src/core/vue-protocol.ts` | ~50 lines |
 | Custom editor provider | `src/host/vue-editors.ts` | ~200 lines |
 | Vite build | `vite.webview.config.mts`, `npm run build:vue` | — |
-| Integration tests | `test/integration/tests.ts`, group "R1" | 5 tests |
+| Integration tests | `test/integration/tests.ts`, group "R1" | 7 tests |
+| Undo route (added after the spike) | `src/renderer/src/editors/undo-route.ts` (repository root), used by the sprite session | ~35 lines |
 
 The webview bundle is 153 KB of JavaScript (Vue, Pinia and the editor), a
 15 KB stylesheet, the 488 KB icon font and a 10 KB image-quantize worker. The
@@ -104,10 +105,20 @@ copy):
    editor's history restarts on every reload. But the editor's own Undo and
    Redo buttons (and its Ctrl+Z handler) step through its *own* history. VS
    Code receives that as a new forward edit, so the tab stays unsaved and
-   Cmd+Z then has to undo both edits. The owner saw exactly this. **MVP fix:**
-   give each session an undo/redo hook that the VS Code glue replaces with
-   VS Code's `undo`/`redo` commands. This is a small change in the
-   `editors/*/session.ts` modules.
+   Cmd+Z then has to undo both edits. The owner saw exactly this. **Fixed 2
+   December** for the sprite editor: `editors/undo-route.ts` lets a host take
+   over a session's Undo, Redo and their enabled state. The sprite session
+   checks it first, and nothing installs a route on the desktop, so the
+   desktop is unchanged. The VS Code glue routes both buttons to VS Code's
+   `undo`/`redo`. Two integration tests cover it: after the Undo button the
+   file is back to its saved text with nothing unsaved, and the editor's
+   Ctrl+Z handler does not undo a second time beside VS Code's keybinding.
+   That test was checked by disabling the guard, which made it fail. VS Code
+   does not report whether a document can be undone, so in VS Code the
+   buttons are always enabled. An undo with nothing to undo does nothing.
+   Other editors adopt the route as they move over. The tile and map
+   sessions keep more in their history than the document (labels,
+   slot-level undo), so they need their own decision.
 5. **Whole-document edits.** Each commit replaces the whole file text. That
    is fine for a sprite sheet. Large maps and screens should be measured
    before relying on it, and if it's too slow, send a minimal text diff
@@ -133,8 +144,10 @@ copy):
    nonce-locked.
 10. **Keyboard shortcuts.** The editor's shortcuts listen for Ctrl, so on
     macOS Cmd+Z, Cmd+S and the like go to VS Code, which is the right outcome
-    here. On Windows and Linux both the editor's Ctrl+Z handler and VS Code's
-    could fire. Not tested, and finding 4's fix would remove the question.
+    here. On Windows and Linux VS Code also receives Ctrl+Z from the webview.
+    With finding 4's route, a keystroke the editor's handler also heard is
+    ignored by the route, so it undoes once. That is tested with a synthetic
+    keydown on macOS. A real Ctrl+Z on Windows or Linux is not tested.
 
 ## 4. Spike limits
 
@@ -146,7 +159,8 @@ copy):
 
 ## 5. Work the MVP needs, in order
 
-1. An undo/redo hook in the editor sessions (finding 4).
+1. ~~An undo/redo hook in the editor sessions (finding 4)~~ Done 2 December
+   for the sprite session (`editors/undo-route.ts`).
 2. A theme stylesheet mapping `--color-*` to `--vscode-*` (finding 6).
 3. Hosts in the webview for the desktop's App-level dialogs, or VS Code
    replacements: sheet import and image import (finding 7).

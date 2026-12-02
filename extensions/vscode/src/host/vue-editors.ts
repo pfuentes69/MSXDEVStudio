@@ -97,6 +97,12 @@ export class VueEditorHost implements vscode.CustomTextEditorProvider, vscode.Di
         await this.replaceText(entry.document, message.text)
         await entry.document.save()
         return
+      case 'undo':
+      case 'redo':
+        // `undo`/`redo` act on the active editor: the click was in this one, but make sure.
+        if (!entry.panel.active) entry.panel.reveal(undefined, false)
+        await vscode.commands.executeCommand(message.type)
+        return
       case 'state': {
         entry.state = message.state
         const waiters = entry.stateWaiters.splice(0)

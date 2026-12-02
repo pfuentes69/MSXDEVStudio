@@ -23,6 +23,10 @@ export type HostToVue =
   | { type: 'test'; op: 'state' }
   /** The editor's own save (`saveSession`), as its Save button runs it. */
   | { type: 'test'; op: 'save' }
+  /** The editor's own Undo/Redo, as its toolbar buttons call them. */
+  | { type: 'test'; op: 'undoButton' | 'redoButton' }
+  /** A Ctrl+Z keydown on the window, as the editor's keyboard handler hears it. */
+  | { type: 'test'; op: 'ctrlZ' }
 
 export type VueToHost =
   | { type: 'ready' }
@@ -30,6 +34,9 @@ export type VueToHost =
   | { type: 'edit'; text: string }
   /** The editor's own Save: apply `text` if it differs, then save the TextDocument. */
   | { type: 'save'; text: string }
+  /** The editor's own Undo/Redo button: run VS Code's, on this document (the history is VS Code's). */
+  | { type: 'undo' }
+  | { type: 'redo' }
   /** Any other desktop IPC channel the editor called. */
   | { type: 'invoke'; id: number; channel: string; args: unknown }
   /** What the editor shows now (answers `test: state`, and is sent after every load). */

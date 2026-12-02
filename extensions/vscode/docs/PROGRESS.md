@@ -45,8 +45,12 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 5. ~~The R1 spike~~ Done 2 December: the desktop sprite editor runs
    unchanged in a webview ([R1-VUE-SPIKE.md](R1-VUE-SPIKE.md)). 5 integration
    tests (group R1) plus the owner's visual check.
-6. **Next: the MVP work list** in R1-VUE-SPIKE.md section 5, starting with
-   the undo/redo hook in the editor sessions (two undo histories, finding 4).
+6. ~~Undo/redo hook~~ Done 2 December: `editors/undo-route.ts`, adopted by
+   the sprite session; the VS Code glue routes the buttons to VS Code's
+   undo/redo and ignores the editor's own Ctrl+Z (VS Code's keybinding does
+   it). 2 more R1 tests (31/31 overall).
+7. **Next:** R1-VUE-SPIKE.md section 5, item 2: the theme stylesheet mapping
+   the desktop's `--color-*` to `--vscode-*`.
 
 ## Blockers
 
@@ -183,3 +187,9 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   root check clean. The owner checked it by hand: works; toolbar Undo keeps
   its own history; theme close but not identical. Report: R1-VUE-SPIKE.md.
   Notices now cover the Vue bundle; VSIX 917 KB without source maps.
+- **2026-12-02 (session 2, undo route):** `src/renderer/src/editors/undo-route.ts`
+  lets a host own an editor's Undo/Redo; the sprite session uses it (desktop
+  unchanged: no route installed). The VS Code glue sends the buttons to VS
+  Code's undo/redo, with a keystroke guard so Ctrl+Z is not undone twice
+  (test checked by disabling the guard). Integration 31/31, renderer
+  402/402, root check clean.

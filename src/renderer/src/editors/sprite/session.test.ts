@@ -12,15 +12,18 @@ import { createSpritesDoc } from '../../../../shared/msx/sprite'
 import { addFrame, setFrameDuration } from '../../../../shared/sprite-editor'
 import {
   addFrame as addFrameTo,
+  canRedo,
   canUndo,
   cloneFrame as cloneFrameIn,
   doc,
   moveFrame,
   pruneSpriteSessions,
+  redo,
   selectFrame,
   spriteSession,
   undo
 } from './session'
+import { setUndoRoute } from '../undo-route'
 
 const PATH = 'res/hero.sprites.json'
 
@@ -179,5 +182,35 @@ describe('adding a frame selects it, as the pose and bitmap meta editors do', ()
     expect(durations(session)).toEqual([3, 6, 9])
     expect(session.dirty).toBe(false)
     expect(canUndo(session)).toBe(false)
+  })
+})
+
+describe('a host that owns the history (undo-route.ts)', () => {
+  it('takes Undo, Redo and their enabled state, and the session history is left alone', async () => {
+    const session = spriteSession(PATH)
+    await settled()
+    addFrameTo(session)
+    const calls: string[] = []
+    setUndoRoute({
+      undo: (path) => calls.push(`undo ${path}`),
+      redo: (path) => calls.push(`redo ${path}`),
+      canUndo: () => false,
+      canRedo: () => true
+    })
+    try {
+      const before = doc(session)
+      undo(session)
+      redo(session)
+      expect(calls).toEqual([`undo ${PATH}`, `redo ${PATH}`])
+      expect(doc(session)).toBe(before)
+      expect(canUndo(session)).toBe(false)
+      expect(canRedo(session)).toBe(true)
+    } finally {
+      setUndoRoute(null)
+    }
+    // Without a route, the session's own history again.
+    expect(canUndo(session)).toBe(true)
+    undo(session)
+    expect(durations(session)).toEqual([3, 6, 9])
   })
 })

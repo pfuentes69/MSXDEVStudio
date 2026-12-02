@@ -564,5 +564,31 @@ export function defineTests(): void {
       writeFileSync(SPRITES.fsPath, original)
       await until(() => doc(SPRITES).getText() === original, 'the restored file to reload')
     })
+
+    it("the editor's own Undo and Redo buttons are VS Code's undo and redo, not new edits", async () => {
+      assert.equal(doc(SPRITES).isDirty, false)
+      const clean = doc(SPRITES).getText()
+      const loaded = await stateWhere((state) => sprites(state.text).sprites[0].name === sprites(clean).sprites[0].name, 'the editor to show the restored file')
+      const painted = await vue().nextState(SPRITES, { type: 'test', op: 'paint', ...blankPixel(sprites(loaded.text)) })
+      await until(() => doc(SPRITES).getText() === painted.text, 'the stroke to reach the TextDocument')
+      await vue().nextState(SPRITES, { type: 'test', op: 'undoButton' })
+      // An undo, not a forward edit: the text is the saved text again, and the tab is clean.
+      await until(() => doc(SPRITES).getText() === clean, 'the Undo button to undo the stroke')
+      assert.equal(doc(SPRITES).isDirty, false, 'undoing to the saved text leaves nothing unsaved')
+      await stateWhere((state) => state.text === loaded.text, 'the editor to show the undone document')
+      await vue().nextState(SPRITES, { type: 'test', op: 'redoButton' })
+      await until(() => doc(SPRITES).getText() === painted.text, 'the Redo button to redo it')
+      await stateWhere((state) => state.text === painted.text, 'the editor to show the redone document')
+      record('R1.undoButtons', { undoClean: true, redone: true })
+    })
+
+    it("the editor's Ctrl+Z handler does not undo a second time beside VS Code's keybinding", async () => {
+      const before = doc(SPRITES).getText()
+      await vue().nextState(SPRITES, { type: 'test', op: 'ctrlZ' })
+      // Give a stray undo time to arrive.
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      assert.equal(doc(SPRITES).getText(), before)
+      record('R1.keyboardGuard', { unchanged: true })
+    })
   })
 }

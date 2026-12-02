@@ -119,8 +119,8 @@ When you run `claude -p` from a script, close its standard input
 
 - **Three editors.** Tilesets and maps are simple canvas views over the
   shared logic. Sprites (`*.sprites.json`) open in the desktop app's own Vue
-  sprite editor, an experiment (R1 spike, [docs/R1-VUE-SPIKE.md](docs/R1-VUE-SPIKE.md)):
-  its toolbar Undo/Redo keep their own history, so use Cmd+Z/Cmd+Shift+Z, and
+  sprite editor, an experiment (R1 spike, [docs/R1-VUE-SPIKE.md](docs/R1-VUE-SPIKE.md)).
+  Its toolbar Undo/Redo are VS Code's undo and redo, and are always enabled;
   its sheet and image import do nothing. Screens, meta-tiles, worlds and music
   open as JSON text.
 - **macOS needs native tools.** See Requirements. On macOS, `imgRules`

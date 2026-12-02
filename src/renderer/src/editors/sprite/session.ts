@@ -27,6 +27,7 @@ import {
 } from '../../../../shared/sprite-editor'
 import { useTabsStore } from '../../stores/tabsStore'
 import { watchResourceFile } from '../external-changes'
+import { undoRoute } from '../undo-route'
 
 export type PlaybackBackground = AnimationBackground
 
@@ -228,7 +229,10 @@ export function selectLayer(session: SpriteSession, index: number): void {
   session.selection = { ...session.selection, layer: index }
 }
 
+/** The editor's own Undo (button and keyboard). A host that owns the history takes it instead (`undo-route.ts`). */
 export function undo(session: SpriteSession): void {
+  const route = undoRoute()
+  if (route) return route.undo(session.path)
   const next = undoHistory(session.history)
   if (next === session.history) return
   const before = layerCount(session)
@@ -239,6 +243,8 @@ export function undo(session: SpriteSession): void {
 }
 
 export function redo(session: SpriteSession): void {
+  const route = undoRoute()
+  if (route) return route.redo(session.path)
   const next = redoHistory(session.history)
   if (next === session.history) return
   const before = layerCount(session)
@@ -249,9 +255,9 @@ export function redo(session: SpriteSession): void {
 }
 
 export function canUndo(session: SpriteSession): boolean {
-  return session.history.past.length > 0
+  return undoRoute()?.canUndo(session.path) ?? session.history.past.length > 0
 }
 
 export function canRedo(session: SpriteSession): boolean {
-  return session.history.future.length > 0
+  return undoRoute()?.canRedo(session.path) ?? session.history.future.length > 0
 }
