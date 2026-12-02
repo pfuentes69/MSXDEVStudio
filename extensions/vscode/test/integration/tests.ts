@@ -23,10 +23,12 @@ import type { Operation } from '../../src/core/operations'
 import type { ViewSnapshot } from '../../src/core/protocol'
 import type { ExtensionApi } from '../../src/extension'
 import type { View } from '../../src/host/coordinator'
-import { MAP_VUE_VIEW_TYPE, SPRITES_VUE_VIEW_TYPE, TILES_VUE_VIEW_TYPE } from '../../src/host/vue-editors'
+import { MAP_VUE_VIEW_TYPE, POSES_VUE_VIEW_TYPE, SPRITES_VUE_VIEW_TYPE, TILES_VUE_VIEW_TYPE } from '../../src/host/vue-editors'
 import type { VueEditorState } from '../../src/core/vue-protocol'
 import type { SpritesDoc } from '../../../../src/shared/msx/sprite'
-import { parseResource, serializeResource } from '../../../../src/shared/msx/resource'
+import { defaultExport, parseResource, serializeResource } from '../../../../src/shared/msx/resource'
+import { normalizeOwnedMeta } from '../../../../src/shared/msx/meta-owned'
+import { existsSync, unlinkSync } from 'node:fs'
 
 const WS = process.env.MSXDEVSTUDIO_TEST_WORKSPACE ?? ''
 const EVIDENCE = join(process.env.MSXDEVSTUDIO_EVIDENCE ?? join(WS, '..', 'evidence'), 'integration')
@@ -84,6 +86,10 @@ async function focus(uri: vscode.Uri, viewType: string, column = vscode.ViewColu
     const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input
     return input instanceof vscode.TabInputCustom && input.uri.toString() === uri.toString() && input.viewType === viewType
   }, `${viewType} to become the active editor`)
+  // The tab is active before its webview has keyboard focus, and VS Code
+  // routes `undo` to a custom editor by focus: an undo sent at once is
+  // sometimes dropped (measured: 1 run in 3 in R2 step 4). Give it a moment.
+  await new Promise((resolve) => setTimeout(resolve, 300))
 }
 
 async function revert(uri: vscode.Uri, viewType: string, column: vscode.ViewColumn): Promise<void> {
@@ -616,11 +622,11 @@ export function defineTests(): void {
       assert.equal(state.imageImport.colors, 2)
     })
 
-    it('the sheet-import dialog opens from the sprite list, locked to this file', async () => {
+    it('the sheet-import dialog opens from the sprite list on this file, free to pick another (R2 step 4)', async () => {
       const state = await vue().nextState(SPRITES, { type: 'test', op: 'openSheetImport' })
       record('R1.sheetDialog', { dialog: state.sheetDialog, unsupported: state.unsupported })
       assert.ok(state.sheetDialog?.open, 'the dialog is showing')
-      assert.ok(state.sheetDialog.destinationLocked && state.sheetDialog.targetLocked, 'both pickers are fixed')
+      assert.ok(!state.sheetDialog.destinationLocked && !state.sheetDialog.targetLocked, 'both pickers are free')
       assert.equal(state.sheetDialog.target, 'res/player.sprites.json')
       assert.deepEqual(state.unsupported, [], 'the dialog asked for nothing the host cannot answer')
     })
@@ -1081,6 +1087,124 @@ export function defineTests(): void {
       assert.equal(disk(TILES), doc(TILES).getText())
       record('R2s3.pairSave', { saved: true })
       await restoreAll()
+    })
+  })
+
+  describe('R2 step 4: meta-tiles across the tileset, the map and the pose editor', () => {
+    const BACKGROUND = vscode.Uri.file(join(WS, 'res/background.map.json'))
+    const META_PATH = 'res/rock.meta-tiles.json'
+    const META = vscode.Uri.file(join(WS, META_PATH))
+    const NEW_TILES = vscode.Uri.file(join(WS, 'res/r2import.tiles.json'))
+    const originals = new Map<string, string>()
+    const vue = (): ExtensionApi['vueEditors'] => api.vueEditors
+    const ask = (uri: vscode.Uri): Promise<VueEditorState> => vue().nextState(uri, { type: 'test', op: 'state' })
+    const settleOn = (uri: vscode.Uri, test: (state: VueEditorState) => boolean, what: string): Promise<VueEditorState> =>
+      until(async () => {
+        if (!vue().viewsOf(uri)) return null
+        const state = await ask(uri)
+        return test(state) ? state : null
+      }, what, 20000)
+    const json = <T>(uri: vscode.Uri): T => JSON.parse(doc(uri).getText()) as T
+    const metasOf = (uri: vscode.Uri): string[] => json<{ metas?: { path: string }[] }>(uri).metas?.map((meta) => meta.path) ?? []
+    const placements = (uri: vscode.Uri): number => json<MapDoc>(uri).layers.reduce((n, layer) => n + (layer.placements?.length ?? 0), 0)
+    /** A 2×2 meta-tile whose art the demo tileset does not have, so attaching it adds tiles. */
+    const rock = (): string => {
+      const tile = { pattern: [0x7e, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x7e], color: new Array(8).fill(0xf1) }
+      return serializeResource({
+        kind: 'metatiles',
+        doc: normalizeOwnedMeta({ version: 3, mode: 'sc2', width: 2, height: 2, holes: [], frames: [{ tiles: [tile, tile, tile, tile], duration: 8 }], flags: 0, export: defaultExport(META_PATH) })
+      })
+    }
+
+    before(async () => {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+      for (const uri of [TILES, MAP, BACKGROUND]) originals.set(uri.fsPath, disk(uri))
+      writeFileSync(META.fsPath, rock())
+      await vscode.commands.executeCommand('vscode.openWith', TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      await vscode.commands.executeCommand('vscode.openWith', MAP, MAP_VUE_VIEW_TYPE, vscode.ViewColumn.Two)
+      await settleOn(TILES, (state) => !state.loading, 'the tileset tab')
+      await settleOn(MAP, (state) => !state.loading && Boolean(state.tilesetText), 'the map tab')
+    })
+
+    after(async () => {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+      for (const uri of [TILES, MAP, BACKGROUND]) {
+        const open = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString())
+        const original = originals.get(uri.fsPath)!
+        if (open && open.getText() !== original) {
+          const edit = new vscode.WorkspaceEdit()
+          edit.replace(uri, new vscode.Range(open.positionAt(0), open.positionAt(open.getText().length)), original)
+          await vscode.workspace.applyEdit(edit)
+        }
+        if (open?.isDirty) await open.save()
+        writeFileSync(uri.fsPath, original)
+      }
+      for (const uri of [META, NEW_TILES]) if (existsSync(uri.fsPath)) unlinkSync(uri.fsPath)
+    })
+
+    it('a meta-tile is attached in the tileset tab and placed in the map tab', async () => {
+      const count = json<TilesDoc>(TILES).count
+      await vue().nextState(TILES, { type: 'test', op: 'attachMeta', path: META_PATH })
+      await until(() => metasOf(TILES).includes(META_PATH), 'the tileset to attach it')
+      assert.ok(json<TilesDoc>(TILES).count > count, 'its art became tiles')
+      await settleOn(MAP, (state) => state.tilesetText === doc(TILES).getText(), 'the map tab to hold the tileset with it')
+      await vue().nextState(MAP, { type: 'test', op: 'placeMeta', path: META_PATH, x: 2, y: 2 })
+      await until(() => metasOf(MAP).includes(META_PATH) && placements(MAP) === 1, 'the map to place it')
+      record('R2s4.attach', { tilesAdded: json<TilesDoc>(TILES).count - count })
+    })
+
+    it('removing it from the tileset tab takes it off the map in the other tab too, as one undo step', async () => {
+      const before = { tiles: doc(TILES).getText(), map: doc(MAP).getText() }
+      const count = json<TilesDoc>(TILES).count
+      const asked = vue().askedDialogs().length
+      await vue().nextState(TILES, { type: 'test', op: 'removeMeta', path: META_PATH })
+      await until(() => !metasOf(TILES).includes(META_PATH) && !metasOf(MAP).includes(META_PATH), 'the meta to leave the tileset and the map')
+      assert.match(vue().askedDialogs().slice(asked).join('\n'), /Remove rock\.meta-tiles\.json from tiles\.tiles\.json\?/, 'it asked first, naming the map')
+      assert.equal(placements(MAP), 0, 'its placement went with it')
+      assert.ok(json<TilesDoc>(TILES).count < count, 'its tiles left the tileset')
+      const map = await settleOn(MAP, (state) => state.text === doc(MAP).getText(), 'the map tab to show the map without it')
+      assert.equal(map.dangling, 0, 'every cell still names a tile the tileset has (the map was renumbered with it)')
+      const removedText = { tiles: doc(TILES).getText(), map: doc(MAP).getText() }
+      await focus(TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      await vscode.commands.executeCommand('undo')
+      try {
+        await until(() => doc(TILES).getText() === before.tiles && doc(MAP).getText() === before.map, 'one undo to bring the meta back to both', 10000)
+      } catch (error) {
+        const which = (uri: vscode.Uri, b: string, r: string): string => (doc(uri).getText() === b ? 'BEFORE' : doc(uri).getText() === r ? 'REMOVED' : 'OTHER')
+        record('R2s4.undoFailure', { tiles: which(TILES, before.tiles, removedText.tiles), map: which(MAP, before.map, removedText.map) })
+        throw error
+      }
+      record('R2s4.remove', { tilesRemoved: count - json<TilesDoc>(TILES).count, oneUndo: true })
+    })
+
+    it('the pose editor opens the meta-tile; a stroke is one edit, and the tileset follows it live', async () => {
+      await vscode.commands.executeCommand('vscode.openWith', META, POSES_VUE_VIEW_TYPE, vscode.ViewColumn.Three)
+      const first = await settleOn(META, (state) => !state.loading, 'the pose editor to load')
+      assert.equal(first.poseKind, 'metatiles')
+      assert.equal(first.frames, 1)
+      const tilesBefore = doc(TILES).getText()
+      const painted = await vue().nextState(META, { type: 'test', op: 'paint', x: 0, y: 0, role: 'fg' })
+      await until(() => doc(META).getText() === painted.text && doc(META).isDirty, 'the stroke to reach the meta-tile')
+      // The tileset it is attached to re-resolves its art (the desktop does this on save; here, live).
+      await until(() => doc(TILES).getText() !== tilesBefore, 'the tileset to take the new art')
+      await focus(META, POSES_VUE_VIEW_TYPE, vscode.ViewColumn.Three)
+      await vscode.commands.executeCommand('undo')
+      await until(() => doc(META).getText() !== painted.text, 'undo in the pose editor')
+      record('R2s4.poses', { kind: first.poseKind, liveRefresh: true })
+    })
+
+    it('the sheet import can make a new file, which is saved and opens in VS Code', async () => {
+      await vscode.commands.executeCommand('vscode.openWith', SPRITES, SPRITES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      await settleOn(SPRITES, (state) => !state.loading, 'the sprite editor')
+      void vue().nextState(SPRITES, { type: 'test', op: 'sheetImportNew', destination: 'tiles', name: 'r2import' })
+      await until(() => existsSync(NEW_TILES.fsPath), 'the new tileset to be written')
+      await until(() => vscode.window.tabGroups.all.some((group) => group.tabs.some((tab) => (tab.input as { uri?: vscode.Uri } | undefined)?.uri?.toString() === NEW_TILES.toString())), 'a tab for it')
+      const written = JSON.parse(disk(NEW_TILES)) as TilesDoc
+      assert.ok(written.count > 0)
+      // Its tab may be up before VS Code lists its document: ask for it.
+      assert.equal((await vscode.workspace.openTextDocument(NEW_TILES)).isDirty, false, 'written, so saved')
+      // The sprite tab is hidden behind the new one now, and a hidden webview does not run, so no status is asked of it.
+      record('R2s4.sheetNew', { tiles: written.count, openedInTab: true })
     })
   })
 }

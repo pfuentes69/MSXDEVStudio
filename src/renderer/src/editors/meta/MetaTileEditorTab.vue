@@ -27,8 +27,8 @@ import { useTabsStore } from '../../stores/tabsStore'
 import {
   addFrame,
   bitmapTiles,
-  canRedo,
-  canUndo,
+  redoAvailable,
+  undoAvailable,
   doc,
   frameDots,
   frameRgba,
@@ -252,7 +252,7 @@ watch(
         <button
           type="button"
           title="Undo (Ctrl+Z)"
-          :disabled="!canUndo(session.history)"
+          :disabled="!undoAvailable(session)"
           @click="undo(session)"
         >
           <Icon name="undo" />
@@ -260,7 +260,7 @@ watch(
         <button
           type="button"
           title="Redo (Ctrl+Y)"
-          :disabled="!canRedo(session.history)"
+          :disabled="!redoAvailable(session)"
           @click="redo(session)"
         >
           <Icon name="redo" />

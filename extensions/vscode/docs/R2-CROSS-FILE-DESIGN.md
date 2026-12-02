@@ -2,8 +2,9 @@
 
 Status: **approved by the owner on 2 December 2026**, including open
 questions 1, 2 and 5 below. Follows [R1-VUE-SPIKE.md](R1-VUE-SPIKE.md)
-section 6. **Steps 1–3 done** (section 8), including the desktop dialogs
-(the owner chose an async `ask()` seam).
+section 6. **Steps 1–4 done** (section 8), including the desktop dialogs
+(the owner chose an async `ask()` seam). The bitmap meta-tile editor moved
+to step 6, with the bitmap tileset editor it paints into.
 
 ## 1. The problem
 
@@ -365,3 +366,60 @@ map):
   the machine alone.
 - **Tests:** 11 in the group (the dialog ones included), none pending; 59
   passing overall.
+
+### Step 4: meta-tiles across tabs, poses, the unlocked sheet import (done 2 December)
+
+| Claim | Result (group "R2 step 4") |
+| --- | --- |
+| A meta-tile is attached in the tileset tab and placed in the map tab | Its art becomes tiles; the map places it |
+| **Removing it from the tileset tab takes it off the map in the other tab, as one undo step** | It asks first, naming the map; tileset and map change in one edit, the map renumbered with the tileset (no missing tiles); one Cmd+Z brings it back to both |
+| The pose editor opens the meta-tile; a stroke is one edit; **the tileset follows it live** | The attached tileset re-resolves the new art without a save (the owner's choice) |
+| The sheet import can make a new file | Written and saved, and it opens in a VS Code tab |
+| The sprite list's sheet import is no longer locked | Both pickers are free (was locked since R1) |
+
+- **Desktop**, no behaviour change (renderer tests 413/413):
+  - the pose (`anim`) and bitmap-meta (`meta`) sessions provide `markClean`
+    and take the undo route;
+  - meta removal brackets its changes with `beginTransaction()`, a new
+    lower-level form of `transaction()` that adds no tick to the caller.
+    Wrapping the body in a function changed the order in which two status
+    lines were written on the desktop, which a test caught.
+- **Extension:**
+  - a pose entry (`poses.ts`, both suffixes, the tab's mode from the file's
+    name), the default editor for `*.anim-tiles.json` and `*.meta-tiles.json`;
+  - an editor that opens another file (an import's target, a file it made)
+    now opens it in VS Code, and the webview stays on its own document;
+  - a pose file changed in another tab raises the desktop's `emitAnimSaved`
+    in each webview that holds it.
+- **Found and fixed:**
+  - **D9 must also renumber maps in the batch.** From the tileset tab, a map
+    open in another tab counts as closed, so meta removal rewrites it without
+    renumbering, as the desktop does for closed maps. On the desktop the open
+    map would renumber itself through the event. The host now applies
+    pending reorders to maps in the batch too (`consequences`), idempotent by
+    the stamp.
+  - **Don't save a file the user had left unsaved.** "Write means save"
+    would have saved a map open elsewhere along with its own unsaved edits. A
+    written file is now saved only if it had no unsaved edits before, except
+    the editor's own Save.
+  - **New files are created with their text** (`createFile` with
+    `contents`). An empty file filled afterwards hung on VS Code's
+    "newer on disk" conflict during the save. Also, `WorkspaceEdit.size`
+    does not count a file creation, so a creation-only edit was being
+    skipped.
+  - **A hidden tab's webview does not run.** With `retainContextWhenHidden:
+    false` VS Code tears it down and rebuilds it when shown. That is fine,
+    since everything lives in the documents, but a test question to a
+    hidden tab never got an answer, so `nextState` now times out with a
+    message saying so.
+- **Observed, not fixed:**
+  - A pose stroke made **both** the tileset tab and the map tab re-resolve
+    the meta-tile. The map tab's edit was refused as stale, it reloaded, and
+    a second refresh landed, so one stroke made two tileset edits. Nothing is
+    lost, but there are two undo steps. Worth making the refresh happen in
+    one place (the host, like D9) in the MVP.
+  - The removal's undo failed once in four runs. Six runs with diagnostics
+    in place then passed, as did two full suites. It is consistent with the
+    focus-dependent undo seen in step 3. If it fails again the test records
+    both files' state, and the host log now lists every edit and undo.
+- **Tests:** 5 in the group; 63 passing overall, in two full runs.

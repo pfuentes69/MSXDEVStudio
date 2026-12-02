@@ -80,9 +80,13 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 15. ~~Desktop dialogs in a webview~~ Done 2 December (owner's choice: an
     async `ask()` seam, `editors/dialogs.ts`): the editors' 22 questions are
     VS Code modal dialogs; a closed map asks, then replays. 59/59.
-16. **Next: R2 step 4**, the meta-tile and pose editors, meta removal (in a
-    `transaction`), and the unlocked sheet import (R2-CROSS-FILE-DESIGN.md
-    section 6).
+16. ~~R2 step 4~~ Done 2 December: pose editor (`.anim-tiles.json`,
+    `.meta-tiles.json`); meta removal across tabs as one undo step; live
+    meta → tileset refresh; unlocked sheet import with new files opening in
+    VS Code. 63/63 (twice). Bitmap meta editor moved to step 6.
+17. **Next: R2 step 5**, retire the M1 canvas editors (the coordinator's
+    document tracking stays as the host's document service), then step 6:
+    the remaining single-file editors and the bitmap pair.
 
 ## Blockers
 
@@ -249,3 +253,7 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
 - **2026-12-02 (session 2, dialogs):** `ask()` seam for the editors'
   questions; 22 `window.confirm` calls converted, six functions made async.
   VS Code shows them as modal dialogs. Integration 59/59, renderer 412/412.
+- **2026-12-02 (session 2, R2 step 4):** Pose editor; meta removal one undo
+  step across tabs (D9 now also adjusts maps in the batch); write-means-save
+  no longer saves a file with unsaved edits; new files created with
+  contents; live meta refresh. Integration 63/63 twice, renderer 413/413.

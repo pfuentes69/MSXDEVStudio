@@ -21,12 +21,25 @@ export function setTransactionHook(next: TransactionHook | null): void {
   hook = next
 }
 
-export async function transaction<T>(fn: () => Promise<T>): Promise<T> {
+export function transaction<T>(fn: () => Promise<T>): Promise<T> {
+  const end = beginTransaction()
+  return fn().finally(end)
+}
+
+/**
+ * The same bracket for a function that cannot wrap its body: call it where the
+ * change starts and the returned `end` in a `finally`. Adds no tick to the
+ * caller, so its own timing is exactly what it was — some callers have status
+ * lines whose last writer wins.
+ */
+export function beginTransaction(): () => void {
   const active = hook
-  active?.begin()
-  try {
-    return await fn()
-  } finally {
-    active?.end()
+  if (!active) return () => undefined
+  active.begin()
+  let ended = false
+  return () => {
+    if (ended) return
+    ended = true
+    active.end()
   }
 }

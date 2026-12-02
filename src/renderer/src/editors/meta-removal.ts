@@ -22,6 +22,7 @@
  */
 
 import { ask } from './dialogs'
+import { beginTransaction } from './transaction'
 import { normalizeMap, removeMetaRef, type MapDoc } from '../../../shared/msx/map'
 import { removeMeta, type RemovedMeta } from '../../../shared/msx/meta-owned'
 import { replayReorders, samePath } from '../../../shared/map-editor'
@@ -173,55 +174,63 @@ export async function removeMetaFromTileset(
   ) {
     return null
   }
-  const clean = openMaps()
-    .filter((map) => !map.dirty && samePath(map.doc.tileset, tileset))
-    .map((map) => map.path)
-  const result = detach(used)
-  if (!result) return `${fileName(meta)} is not attached to ${fileName(tileset)}.`
+  // Everything from here is one change — the tileset, the open maps that hear
+  // the event, every closed map rewritten — so a host that turns writes into
+  // undoable edits makes it one undo step (`transaction.ts`).
+  const endTransaction = beginTransaction()
+  try {
+    const clean = openMaps()
+      .filter((map) => !map.dirty && samePath(map.doc.tileset, tileset))
+      .map((map) => map.path)
+    const result = detach(used)
+    if (!result) return `${fileName(meta)} is not attached to ${fileName(tileset)}.`
 
-  if (result.mapping) {
-    const event: TilesReorderEvent = { path: tileset, mapping: result.mapping, at: Date.now() }
-    useTilesetStore().appendReorder(tileset, event)
-    emitTilesReordered(event)
-  }
-  for (const listener of [...listeners]) listener({ tileset, path: meta, persist, clean })
-
-  // A closed map takes the renumbering on disk only when the tileset is saved
-  // with it — otherwise its stamp would point past a log the tileset's file
-  // may never get — and only when it has a stamp: one without could be new,
-  // or never opened since an old reorder, and only the open-time confirm
-  // asks which. The rest replay it from the log when they next open.
-  const failed: string[] = []
-  const log = useTilesetStore().reorderLog(tileset)
-  for (const map of maps) {
-    const seen = typeof map.raw?.tilesetReorderSeen === 'number' ? map.raw.tilesetReorderSeen : null
-    const renumber = result.mapping !== null && persist && seen !== null
-    if (!map.raw || (map.slot < 0 && !renumber)) continue
-    let doc = normalizeMap(map.raw)
-    let seenAt = seen
-    if (renumber) ({ doc, seenAt } = replayReorders(doc, log, seen))
-    if (map.slot >= 0) doc = removeMetaRef(doc, slotIn(doc, meta))
-    const content: SavedMap = { ...doc }
-    // A sibling key, like the tileset's reorder log: dropping it would replay
-    // every reorder again the next time the map opens.
-    if (seenAt !== null) content.tilesetReorderSeen = seenAt
-    try {
-      await window.api.invoke('fs:write', { path: map.path, content: serializeResource({ kind: 'map', doc: content }) })
-    } catch {
-      failed.push(fileName(map.path))
+    if (result.mapping) {
+      const event: TilesReorderEvent = { path: tileset, mapping: result.mapping, at: Date.now() }
+      useTilesetStore().appendReorder(tileset, event)
+      emitTilesReordered(event)
     }
-  }
+    for (const listener of [...listeners]) listener({ tileset, path: meta, persist, clean })
 
-  const removed = uses.length
-    ? ` and ${placements ? `${plural(placements, 'placement')} from` : 'from'} ${names}`
-    : ''
-  const tiles = result.removed
-    ? ` ${plural(result.removed, 'tile')} went with it; the other tiles renumbered to match.`
-    : result.refused
-      ? ` Its tiles stay as art: ${result.refused}`
-      : ' Its tiles stay — something else still shows them.'
-  const problem = failed.length ? ` Couldn't write ${failed.join(', ')} — fix it there by hand.` : ''
-  return `Removed ${fileName(meta)} from ${fileName(tileset)}${removed}.${tiles}${problem}`
+    // A closed map takes the renumbering on disk only when the tileset is saved
+    // with it — otherwise its stamp would point past a log the tileset's file
+    // may never get — and only when it has a stamp: one without could be new,
+    // or never opened since an old reorder, and only the open-time confirm
+    // asks which. The rest replay it from the log when they next open.
+    const failed: string[] = []
+    const log = useTilesetStore().reorderLog(tileset)
+    for (const map of maps) {
+      const seen = typeof map.raw?.tilesetReorderSeen === 'number' ? map.raw.tilesetReorderSeen : null
+      const renumber = result.mapping !== null && persist && seen !== null
+      if (!map.raw || (map.slot < 0 && !renumber)) continue
+      let doc = normalizeMap(map.raw)
+      let seenAt = seen
+      if (renumber) ({ doc, seenAt } = replayReorders(doc, log, seen))
+      if (map.slot >= 0) doc = removeMetaRef(doc, slotIn(doc, meta))
+      const content: SavedMap = { ...doc }
+      // A sibling key, like the tileset's reorder log: dropping it would replay
+      // every reorder again the next time the map opens.
+      if (seenAt !== null) content.tilesetReorderSeen = seenAt
+      try {
+        await window.api.invoke('fs:write', { path: map.path, content: serializeResource({ kind: 'map', doc: content }) })
+      } catch {
+        failed.push(fileName(map.path))
+      }
+    }
+
+    const removed = uses.length
+      ? ` and ${placements ? `${plural(placements, 'placement')} from` : 'from'} ${names}`
+      : ''
+    const tiles = result.removed
+      ? ` ${plural(result.removed, 'tile')} went with it; the other tiles renumbered to match.`
+      : result.refused
+        ? ` Its tiles stay as art: ${result.refused}`
+        : ' Its tiles stay — something else still shows them.'
+    const problem = failed.length ? ` Couldn't write ${failed.join(', ')} — fix it there by hand.` : ''
+    return `Removed ${fileName(meta)} from ${fileName(tileset)}${removed}.${tiles}${problem}`
+  } finally {
+    endTransaction()
+  }
 }
 
 /**

@@ -75,15 +75,15 @@ function sheetDialog(): NonNullable<VueEditorState['sheetDialog']> {
   }
 }
 
-/** Test hook: the dialog's own apply step, into this file — one 16×16 cell, two colours. */
-async function probeSheetImport(path: string): Promise<VueEditorState['sheetImport']> {
+/** Test hook: the dialog's own apply step — into this file, or a new file of `destination` — one 16×16 cell, two colours. */
+async function probeSheetImport(path: string | null, destination: 'sprites' | 'tiles' = 'sprites', name = 'imported'): Promise<VueEditorState['sheetImport']> {
   const indices = new Uint8Array(16 * 16)
   for (let i = 0; i < indices.length; i++) indices[i] = i % 16 < 8 ? 8 : 0
   const { applySheetImport } = await import('../../../../src/renderer/src/editors/sheet-import')
   const outcome = await applySheetImport({
-    destination: 'sprites',
+    destination,
     target: path,
-    name: 'imported',
+    name,
     mode: 'sc2',
     bitmapMode: 'sc5',
     tileset: null,
@@ -130,6 +130,7 @@ async function main(): Promise<void> {
       for (let i = 0; i < 20 && !sheetDialog().open; i++) await new Promise((r) => setTimeout(r, 50))
     }
     if (message.op === 'sheetImport') sheetImport = await probeSheetImport(session.path)
+    if (message.op === 'sheetImportNew') sheetImport = await probeSheetImport(null, message.destination, message.name)
     if (message.op === 'ctrlZ') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))
     if (message.op === 'readOther') {
       try {
@@ -154,8 +155,9 @@ async function main(): Promise<void> {
   }
 
   // The editor, and the one App-level dialog it opens: the sheet import, which
-  // the desktop renders in App.vue. Locked to this file — the webview holds
-  // only this document's editor, so an import into another would be lost.
+  // the desktop renders in App.vue. It may import into any file: another
+  // file's session in this webview reads and writes it through the bridge, and
+  // the file opens in VS Code (common.ts), as the desktop opens its tab.
   const { init, app } = await mountEditor({
     component: SpriteEditorTab,
     extension: 'sprites.json',
@@ -163,7 +165,7 @@ async function main(): Promise<void> {
     extra: (pinia, init) => () => {
       const resources = useResourcesStore(pinia)
       return resources.sheetImport
-        ? h(SheetImportDialog, { destination: 'sprites', target: init.path, locked: true, onClose: () => (resources.sheetImport = null) })
+        ? h(SheetImportDialog, { destination: 'sprites', target: init.path, onClose: () => (resources.sheetImport = null) })
         : null
     }
   })

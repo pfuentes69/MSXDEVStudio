@@ -66,6 +66,7 @@ import { samePath, type Point } from '../../../../shared/map-editor'
 import { emitTilesReordered, onTilesReordered, type TileTool, type TilesReorderEvent } from '../../../../shared/tile-editor'
 import { useTabsStore } from '../../stores/tabsStore'
 import { watchResourceFile } from '../external-changes'
+import { undoRoute } from '../undo-route'
 import { useTilesetStore } from '../../stores/tilesetStore'
 
 /** The one sibling key `normalizeMetaTile` ignores, kept around the parse the way maps do. */
@@ -199,7 +200,10 @@ export function metaSession(path: string): MetaSession {
       return serializeResource({ kind: session.kind, doc: content })
     },
     reload: () => void load(session),
-    isDirty: () => session.dirty
+    isDirty: () => session.dirty,
+    markClean: () => {
+      session.dirty = false
+    }
   })
   void load(session)
   return session
@@ -764,7 +768,19 @@ function publishReclaim(session: MetaSession, next: BitmapTilesDoc, mapping: num
 
 export { canRedo, canUndo, frameTileAt, metaCells }
 
+/** Whether the tab's Undo button is enabled: the session's history, or the route's answer. */
+export function undoAvailable(session: MetaSession): boolean {
+  return undoRoute()?.canUndo(session.path) ?? canUndo(session.history)
+}
+
+export function redoAvailable(session: MetaSession): boolean {
+  return undoRoute()?.canRedo(session.path) ?? canRedo(session.history)
+}
+
+/** The tab's own Undo (button and keyboard); a host that owns the history takes it instead (`undo-route.ts`). */
 export function undo(session: MetaSession): void {
+  const route = undoRoute()
+  if (route) return route.undo(session.path)
   const next = undoHistory(session.history)
   if (next === session.history) return
   session.history = next
@@ -772,6 +788,8 @@ export function undo(session: MetaSession): void {
 }
 
 export function redo(session: MetaSession): void {
+  const route = undoRoute()
+  if (route) return route.redo(session.path)
   const next = redoHistory(session.history)
   if (next === session.history) return
   session.history = next

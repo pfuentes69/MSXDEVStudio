@@ -12,7 +12,7 @@
 import { watch } from 'vue'
 import { useTilesetStore } from '../../../../src/renderer/src/stores/tilesetStore'
 import TileEditorTab from '../../../../src/renderer/src/editors/tile/TileEditorTab.vue'
-import { beginStroke, endStroke, paint, redo, reorder, saveSession, tileSession, undo, type TileSession } from '../../../../src/renderer/src/editors/tile/session'
+import { attachMetaFile, beginStroke, endStroke, paint, redo, removeMetaFile, reorder, saveSession, tileSession, undo, type TileSession } from '../../../../src/renderer/src/editors/tile/session'
 import type { HostToVue, VueEditorState } from '../core/vue-protocol'
 import { commonState, mountEditor, post } from './common'
 
@@ -41,6 +41,8 @@ async function main(): Promise<void> {
       endStroke(session, 'pencil')
     }
     if (message.op === 'reorder') reorder(session, message.from, message.to)
+    if (message.op === 'attachMeta') await attachMetaFile(session, message.path)
+    if (message.op === 'removeMeta') await removeMetaFile(session, message.path)
     post({ type: 'state', state: stateOf(session) })
   }
 

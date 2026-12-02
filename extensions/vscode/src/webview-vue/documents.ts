@@ -56,6 +56,13 @@ const unregistered = new Set<string>()
 const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>()
 let nextId = 1
 const changeListeners = new Set<(event: FsChangeEvent) => void>()
+/** Told when another file this webview holds changes (see `onOtherFileChanged`). */
+const otherListeners = new Set<(path: string, text: string) => void>()
+
+/** Hears every change to a file this webview holds other than its own. */
+export function onOtherFileChanged(listener: (path: string, text: string) => void): void {
+  otherListeners.add(listener)
+}
 
 /**
  * Why the editor's own file cannot be shown as it now stands: its text does
@@ -206,6 +213,7 @@ export function installDocuments(onMessage: (message: HostToVue) => void): Promi
           held.set(message.path, { text: message.text, seq: message.seq })
           if (message.path === ownPath) checkOwnText(message.text)
           for (const listener of changeListeners) listener({ type: 'change', path: message.path })
+          if (message.path !== ownPath) for (const listener of otherListeners) listener(message.path, message.text)
           return
         case 'refused':
           lastRefusal = message.reason

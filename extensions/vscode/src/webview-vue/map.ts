@@ -18,6 +18,8 @@ import {
   endPaint,
   extendPaint,
   mapSession,
+  pickMeta,
+  placeMetaAt,
   redo,
   saveSession,
   setMode,
@@ -62,6 +64,12 @@ async function main(): Promise<void> {
       beginPaint(session, message.role ?? 'fg')
       extendPaint(session, { x: message.x, y: message.y }, { x: message.x, y: message.y })
       endPaint(session)
+    }
+    if (message.op === 'placeMeta') {
+      // Pick it in the meta picker, then click the cell.
+      setMode(session, 'tiles')
+      pickMeta(session, message.path)
+      placeMetaAt(session, message.x, message.y)
     }
     if (message.op === 'setCell') {
       // A change to the map alone, as stamping a tile into a cell makes one.

@@ -16,12 +16,17 @@ import './vscode-theme.css'
 import { createApp, h, type App, type Component } from 'vue'
 import { createPinia, type Pinia } from 'pinia'
 import { useTabsStore } from '../../../../src/renderer/src/stores/tabsStore'
+import { extensionFor } from '../../../../src/shared/file-kind'
 import { useProjectStore } from '../../../../src/renderer/src/stores/projectStore'
 import { setUndoRoute } from '../../../../src/renderer/src/editors/undo-route'
 import { ask, setDialogHost } from '../../../../src/renderer/src/editors/dialogs'
 import quantizeWorkerUrl from '../../../../src/renderer/src/workers/quantize.worker.ts?worker&url'
 import type { HostToVue, VueEditorState } from '../core/vue-protocol'
-import { askHost, installDocuments, lastRefusalReason, noteDirty, ownFileProblem, post, unsupportedChannels } from './documents'
+import { askHost, installDocuments, lastRefusalReason, noteDirty, onOtherFileChanged, ownFileProblem, post, unsupportedChannels } from './documents'
+import { emitAnimSaved } from '../../../../src/renderer/src/editors/anim/events'
+import { parseResource } from '../../../../src/shared/msx/resource'
+import type { TileAnimDoc } from '../../../../src/shared/msx/tile-anim'
+import type { OwnedMetaDoc } from '../../../../src/shared/msx/meta-owned'
 
 /**
  * Lets the desktop start its workers from the extension's files.
@@ -143,7 +148,8 @@ export interface Mounted {
  */
 export async function mountEditor(options: {
   component: Component
-  extension: string
+  /** The tab's extension; by default the one the desktop derives from the file's name. */
+  extension?: string
   onTest: (message: Extract<HostToVue, { type: 'test' }>) => void | Promise<void>
   extra?: (pinia: Pinia, init: Mounted['init']) => () => ReturnType<typeof h> | null
 }): Promise<Mounted> {
@@ -178,7 +184,7 @@ export async function mountEditor(options: {
   app.use(pinia)
   useProjectStore(pinia).open = init.project
   const tabs = useTabsStore(pinia)
-  tabs.open({ id: init.path, title: init.title, extension: options.extension, filePath: init.path, dirty: false, closable: true })
+  tabs.open({ id: init.path, title: init.title, extension: options.extension ?? extensionFor(init.title), filePath: init.path, dirty: false, closable: true })
   // Each commit, undo or redo in any editor session — or the tileset store —
   // marks its document dirty; that is the moment the document becomes its
   // TextDocument's next text. The bridge serializes it through what the
@@ -186,8 +192,29 @@ export async function mountEditor(options: {
   // changed as one edit, and marks each clean: its unsaved state is VS Code's
   // now, and a clean holder is what lets the next outside change reload it.
   tabs.$onAction(({ name, args, after }) => {
-    if (name !== 'setDirty' || args[1] !== true) return
-    after(() => noteDirty(args[0] as string))
+    if (name === 'setDirty' && args[1] === true) after(() => noteDirty(args[0] as string))
+    // An editor opening another file — an import's target, a file it just
+    // made — would replace this webview's editor with it. It opens in VS
+    // Code instead, and this tab stays on its own document.
+    const opened = name === 'openFile' ? (args[0] as string) : name === 'open' ? (args[0] as { filePath?: string }).filePath : undefined
+    if (opened && opened !== init.path) {
+      after(() => {
+        tabs.activate(init.path)
+        post({ type: 'openFile', path: opened })
+      })
+    }
+  })
+  // A pose file (an animation, a pattern meta-tile) another tab changed: the
+  // desktop tells attached tilesets and open maps when one is saved
+  // (`emitAnimSaved`); here they hear it as it changes, the owner's choice.
+  onOtherFileChanged((path, text) => {
+    if (!/\.(anim|meta)-tiles\.json$/.test(path)) return
+    try {
+      const parsed = parseResource(path, text)
+      if (parsed.kind === 'anim' || parsed.kind === 'metatiles') emitAnimSaved({ path, doc: parsed.doc as TileAnimDoc | OwnedMetaDoc })
+    } catch {
+      // A pose file mid-edit as text: the tilesets hear it once it parses.
+    }
   })
   return { init, pinia, app }
 }

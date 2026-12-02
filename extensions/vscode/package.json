@@ -73,6 +73,19 @@
           }
         ],
         "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.posesVue",
+        "displayName": "MSX Poses (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.anim-tiles.json"
+          },
+          {
+            "filenamePattern": "*.meta-tiles.json"
+          }
+        ],
+        "priority": "default"
       }
     ],
     "commands": [

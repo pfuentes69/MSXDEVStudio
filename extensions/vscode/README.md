@@ -12,9 +12,10 @@ is built is in [docs/PLAN.md](docs/PLAN.md).
 
 ## What it does
 
-- **Editors.** Sprite sheets (`*.sprites.json`), tilesets (`*.tiles.json`)
-  and maps (`*.map.json`) open in the desktop app's own editors (MSX Sprites
-  / MSX Tileset / MSX Map). The M1 canvas tileset and map editors are still
+- **Editors.** Sprite sheets (`*.sprites.json`), tilesets (`*.tiles.json`),
+  maps (`*.map.json`), animated tiles (`*.anim-tiles.json`) and pattern
+  meta-tiles (`*.meta-tiles.json`) open in the desktop app's own editors
+  (MSX Sprites / Tileset / Map / Poses). The M1 canvas tileset and map editors are still
   available under Reopen Editor With…. The VS Code
   text document is the only copy of the data. Edits reach every view of a
   file, also in split views and beside the JSON text. Undo, redo, save,
@@ -119,16 +120,15 @@ When you run `claude -p` from a script, close its standard input
 
 ## Limitations
 
-- **Three editors so far.** The desktop's sprite, tileset and map editors
-  ([docs/R1-VUE-SPIKE.md](docs/R1-VUE-SPIKE.md),
-  [docs/R2-CROSS-FILE-DESIGN.md](docs/R2-CROSS-FILE-DESIGN.md)).
-  Their questions (renumber this map? delete these tiles?) appear as VS Code
-  dialogs. Their toolbar Undo/Redo are VS Code's undo and redo, and
-  are always enabled. The sprite list's sheet import imports into the open
-  file only (the desktop's can pick any file). While a file's JSON text does
-  not parse, its editor shows the last valid version, says so, and changes
-  nothing. Screens, meta-tiles, worlds and music open as JSON text. Screens, meta-tiles, worlds and music
-  open as JSON text.
+- **Four editors so far.** The desktop's sprite, tileset, map and pose
+  editors ([docs/R1-VUE-SPIKE.md](docs/R1-VUE-SPIKE.md),
+  [docs/R2-CROSS-FILE-DESIGN.md](docs/R2-CROSS-FILE-DESIGN.md)). Their
+  questions (renumber this map? delete these tiles?) appear as VS Code
+  dialogs, and their toolbar Undo/Redo are VS Code's undo and redo (always
+  enabled). While a file's JSON text does not parse, its editor shows the
+  last valid version, says so, and changes nothing. Screens, software
+  sprites, bitmap tilesets and meta-tiles, worlds, sound effects and music
+  open as JSON text for now.
 - **macOS needs native tools.** See Requirements. On macOS, `imgRules`
   (MSXimg), DSK targets (msxtar) and the generated `build.sh` launchers do not
   work. ROM projects do not need them.

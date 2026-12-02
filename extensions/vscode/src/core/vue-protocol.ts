@@ -41,6 +41,12 @@ export type HostToVue =
   | { type: 'test'; op: 'confirmProbe' }
   /** Asks through `ask()`, as the desktop editors now do, and reports the answer. */
   | { type: 'test'; op: 'askProbe' }
+  /** The tileset editor: attach / remove a meta-tile, as its Meta-tiles panel does. */
+  | { type: 'test'; op: 'attachMeta' | 'removeMeta'; path: string }
+  /** The map editor: place a meta-tile at a cell, as picking it and clicking does. */
+  | { type: 'test'; op: 'placeMeta'; path: string; x: number; y: number }
+  /** The sprite editor: the sheet-import dialog's own apply step, into a new file of `destination`. */
+  | { type: 'test'; op: 'sheetImportNew'; destination: 'tiles' | 'sprites'; name: string }
   /** The tileset editor: move tile `from` to `to`, as dragging it in the grid does. */
   | { type: 'test'; op: 'reorder'; from: number; to: number }
   | { type: 'test'; op: 'state' }
@@ -71,6 +77,8 @@ export type VueToHost =
    * for a file the webview never read, which must not exist yet).
    */
   | { type: 'edit'; files: EditedFile[] }
+  /** An editor opened another file (an import's target, a new file): show it in VS Code. */
+  | { type: 'openFile'; path: string }
   /** The editor's own Undo/Redo button: run VS Code's, on this document (the history is VS Code's). */
   | { type: 'undo' }
   | { type: 'redo' }
@@ -103,6 +111,9 @@ export interface VueEditorState {
   tiles?: number
   /** The map editor: the tileset it draws with. */
   tileset?: string
+  /** The pose editor: 'anim' or 'metatiles', and how many poses. */
+  poseKind?: string
+  frames?: number
   /** The map editor: its tileset as it holds it, serialized. */
   tilesetText?: string
   /** The map editor: cells of layer 0 naming a tile its tileset does not have. */

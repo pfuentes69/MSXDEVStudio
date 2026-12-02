@@ -50,7 +50,8 @@ export default defineConfig({
       input: {
         sprite: resolve(__dirname, 'src/webview-vue/sprite.ts'),
         tiles: resolve(__dirname, 'src/webview-vue/tiles.ts'),
-        map: resolve(__dirname, 'src/webview-vue/map.ts')
+        map: resolve(__dirname, 'src/webview-vue/map.ts'),
+        poses: resolve(__dirname, 'src/webview-vue/poses.ts')
       },
       output: {
         format: 'es',

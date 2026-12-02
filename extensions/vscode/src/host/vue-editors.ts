@@ -34,12 +34,14 @@ import type { ProjectService } from './project'
 export const SPRITES_VUE_VIEW_TYPE = 'msxdevstudio.spritesVue'
 export const TILES_VUE_VIEW_TYPE = 'msxdevstudio.tilesVue'
 export const MAP_VUE_VIEW_TYPE = 'msxdevstudio.mapVue'
+export const POSES_VUE_VIEW_TYPE = 'msxdevstudio.posesVue'
 
 /** Each desktop editor this host serves: its view type and the webview entry (`dist/vue/<entry>.js`). */
 const EDITORS = [
   { viewType: SPRITES_VUE_VIEW_TYPE, entry: 'sprite' },
   { viewType: TILES_VUE_VIEW_TYPE, entry: 'tiles' },
-  { viewType: MAP_VUE_VIEW_TYPE, entry: 'map' }
+  { viewType: MAP_VUE_VIEW_TYPE, entry: 'map' },
+  { viewType: POSES_VUE_VIEW_TYPE, entry: 'poses' }
 ] as const
 
 interface Attached {
@@ -108,11 +110,21 @@ export class VueEditorHost implements vscode.Disposable {
     return this.views(uri).length
   }
 
-  /** The next state view `index` of `uri` reports, after posting `message` to it (if given). */
-  nextState(uri: vscode.Uri, message?: HostToVue, index = 0): Promise<VueEditorState> {
+  /**
+   * The next state view `index` of `uri` reports, after posting `message` to
+   * it (if given). Fails after `timeoutMs`: a hidden tab's webview does not
+   * run (`retainContextWhenHidden: false` — VS Code rebuilds it when shown).
+   */
+  nextState(uri: vscode.Uri, message?: HostToVue, index = 0, timeoutMs = 20000): Promise<VueEditorState> {
     const entry = this.views(uri)[index]
     if (!entry) return Promise.reject(new Error(`No Vue editor view ${index} shows ${uri.toString()}`))
-    const next = new Promise<VueEditorState>((resolve) => entry.stateWaiters.push(resolve))
+    const next = new Promise<VueEditorState>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`No state from the view of ${uri.path.split('/').pop()} within ${timeoutMs} ms (is its tab hidden?)`)), timeoutMs)
+      entry.stateWaiters.push((state) => {
+        clearTimeout(timer)
+        resolve(state)
+      })
+    })
     if (message) void entry.panel.webview.postMessage(message)
     return next
   }
@@ -153,8 +165,12 @@ export class VueEditorHost implements vscode.Disposable {
       case 'edit':
         await this.applyEdit(entry, message.files)
         return
+      case 'openFile':
+        await vscode.commands.executeCommand('vscode.open', this.uriOf(message.path), { preview: false, preserveFocus: true })
+        return
       case 'undo':
       case 'redo':
+        this.log(`Vue editor: ${message.type} from ${this.pathOf(entry.document.uri)}`)
         // `undo`/`redo` act on the active editor: the click was in this one, but make sure.
         if (!entry.panel.active) entry.panel.reveal(undefined, false)
         await vscode.commands.executeCommand(message.type)
@@ -264,31 +280,46 @@ export class VueEditorHost implements vscode.Disposable {
     })
     if (broken.length) return this.refuse(entry, files, `${broken.map((file) => file.path).join(', ')} is not valid JSON; fix the text first`)
 
+    // What lands: the batch, with what other files must follow (D9) worked out
+    // first, since it can adjust a file of the batch itself.
+    const landing = this.consequences(files)
+    this.log(`Vue editor: edit from ${this.pathOf(entry.document.uri)}: ${[...landing.keys()].join(', ')}`)
     const edit = new vscode.WorkspaceEdit()
     const before = new Map(entry.known)
-    for (const file of files) {
-      const uri = this.uriOf(file.path)
+    const wasDirty = new Set<string>()
+    let changes = 0
+    for (const [path, text] of landing) {
+      const uri = this.uriOf(path)
       const open = this.openDocument(uri) ?? (existsSync(uri.fsPath) ? await vscode.workspace.openTextDocument(uri) : null)
+      if (open?.isDirty) wasDirty.add(path)
       if (open) {
-        if (open.getText() === file.text) continue
-        edit.replace(uri, new vscode.Range(open.positionAt(0), open.positionAt(open.getText().length)), file.text)
+        if (open.getText() === text) continue
+        edit.replace(uri, new vscode.Range(open.positionAt(0), open.positionAt(open.getText().length)), text)
+        changes++
       } else {
-        edit.createFile(uri, { ignoreIfExists: false })
-        edit.insert(uri, new vscode.Position(0, 0), file.text)
+        // Created with its text, so it lands complete on disk — as the desktop
+        // writes a new file — and the creation is still one undoable step.
+        edit.createFile(uri, { ignoreIfExists: false, contents: new TextEncoder().encode(text) })
+        changes++
       }
-      entry.known.set(file.path, { text: file.text, seq: file.base === null ? 0 : file.base + 1 })
     }
-    await this.addConsequences(edit, files)
-    if (edit.size > 0 && !(await vscode.workspace.applyEdit(edit))) {
+    // What this webview will hold is what it sent; a file D9 adjusted differs,
+    // so it hears the adjusted text back as a change, and reloads it.
+    for (const file of files) entry.known.set(file.path, { text: file.text, seq: file.base === null ? 0 : file.base + 1 })
+    // `edit.size` counts text edits only, not a file it creates: track it here.
+    if (changes > 0 && !(await vscode.workspace.applyEdit(edit))) {
       entry.known.clear()
       for (const [path, held] of before) entry.known.set(path, held)
       this.refuse(entry, files, 'VS Code did not apply the edit')
       return
     }
-    // A write lands on disk, as it does on the desktop.
+    // A write lands on disk, as it does on the desktop — unless the file had
+    // unsaved edits of its own before (a map open in another tab, which this
+    // webview counts as closed): saving would save those too, unasked. The
+    // editor's own Save always saves: that one the user asked for.
     const own = this.pathOf(entry.document.uri)
     for (const file of files) {
-      if (file.save) {
+      if (file.save && (file.path === own || !wasDirty.has(file.path))) {
         const document = this.openDocument(this.uriOf(file.path))
         if (document?.isDirty) await document.save()
       } else {
@@ -309,21 +340,43 @@ export class VueEditorHost implements vscode.Disposable {
   }
 
   /**
-   * D9: what other tabs must follow, computed here and put in the same edit.
+   * D9: the batch's files with what other files must follow, by path — the
+   * texts that land, in one WorkspaceEdit.
    *
    * A tileset in the batch whose reorder log has entries a map has not seen —
-   * tiles were deleted or reordered — renumbers every *open* map (shown in a tab) drawn with it
-   * (`replayReorders`, the desktop's own replay, which also moves the map's
-   * `tilesetReorderSeen` stamp), so one undo reverts the tileset and its maps
-   * together. The stamp makes it idempotent: a map the gesture already
-   * renumbered (the map tab that started it) has nothing pending. Closed maps
-   * are left alone, as on the desktop: they replay the log when opened, and
-   * the exporter replays it before every export. A map with no stamp is left
-   * alone too: whether it has seen the log is the user's to say, and its
-   * editor asks when it opens.
+   * tiles were deleted or reordered — renumbers every map drawn with it that
+   * is *open* (shown in a tab) or is itself in the batch (`replayReorders`,
+   * the desktop's own replay, which also moves the map's `tilesetReorderSeen`
+   * stamp). So one undo reverts the tileset and its maps together. A map in
+   * the batch matters: meta removal from the tileset tab rewrites a map open
+   * in another tab — "closed" to the webview that removes — without
+   * renumbering it, as the desktop does for a closed map, while on the
+   * desktop the open map would have renumbered itself through the event.
+   * The stamp makes it idempotent: a map that already renumbered itself has
+   * nothing pending. Closed maps are left alone, as on the desktop: they
+   * replay the log when opened, and the exporter replays it before every
+   * export. A map with no stamp is left alone too: whether it has seen the
+   * log is the user's to say, and its editor asks when it opens.
    */
-  private async addConsequences(edit: vscode.WorkspaceEdit, files: EditedFile[]): Promise<void> {
-    const inBatch = new Set(files.map((file) => file.path))
+  private consequences(files: EditedFile[]): Map<string, string> {
+    const landing = new Map(files.map((file) => [file.path, file.text]))
+    // Open means shown in a tab. VS Code keeps a document loaded for a while
+    // after its tab closes, and renumbering that one would leave a dirty map
+    // nobody is looking at; it replays the log when it opens, like any closed map.
+    const shown = new Set(
+      vscode.window.tabGroups.all
+        .flatMap((group) => group.tabs)
+        .map((tab) => (tab.input instanceof vscode.TabInputText || tab.input instanceof vscode.TabInputCustom ? tab.input.uri.toString() : null))
+        .filter((uri): uri is string => uri !== null)
+    )
+    const maps = new Map<string, string>()
+    for (const document of vscode.workspace.textDocuments) {
+      if (document.uri.scheme !== 'file' || !document.uri.fsPath.endsWith('.map.json') || !shown.has(document.uri.toString())) continue
+      const path = this.pathOf(document.uri)
+      if (!path.startsWith('..')) maps.set(path, document.getText())
+    }
+    for (const file of files) if (file.path.endsWith('.map.json')) maps.set(file.path, file.text)
+
     for (const file of files) {
       const kind = resourceKindOf(file.path)
       if (kind !== 'tiles' && kind !== 'btiles') continue
@@ -335,22 +388,10 @@ export class VueEditorHost implements vscode.Disposable {
         continue
       }
       if (!log.length) continue
-      // Open means shown in a tab. VS Code keeps a document loaded for a while
-      // after its tab closes, and renumbering that one would leave a dirty map
-      // nobody is looking at; it replays the log when it opens, like any closed map.
-      const shown = new Set(
-        vscode.window.tabGroups.all
-          .flatMap((group) => group.tabs)
-          .map((tab) => (tab.input instanceof vscode.TabInputText || tab.input instanceof vscode.TabInputCustom ? tab.input.uri.toString() : null))
-          .filter((uri): uri is string => uri !== null)
-      )
-      for (const document of vscode.workspace.textDocuments) {
-        if (document.uri.scheme !== 'file' || !document.uri.fsPath.endsWith('.map.json') || !shown.has(document.uri.toString())) continue
-        const path = this.pathOf(document.uri)
-        if (inBatch.has(path) || path.startsWith('..')) continue
+      for (const [path, text] of maps) {
         let raw: MapDoc & { tilesetReorderSeen?: number }
         try {
-          raw = JSON.parse(document.getText()) as MapDoc & { tilesetReorderSeen?: number }
+          raw = JSON.parse(landing.get(path) ?? text) as MapDoc & { tilesetReorderSeen?: number }
         } catch {
           continue
         }
@@ -358,11 +399,11 @@ export class VueEditorHost implements vscode.Disposable {
         const replayed = replayReorders(normalizeMap(raw), log, raw.tilesetReorderSeen)
         if (!replayed.applied) continue
         const content = { ...replayed.doc, tilesetReorderSeen: replayed.seenAt ?? raw.tilesetReorderSeen }
-        const text = serializeResource({ kind: 'map', doc: content as MapDoc })
-        edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), text)
+        landing.set(path, serializeResource({ kind: 'map', doc: content as MapDoc }))
         this.log(`Vue editor: ${path} renumbered with ${file.path} (${replayed.applied} reorder${replayed.applied === 1 ? '' : 's'})`)
       }
     }
+    return landing
   }
 
   /** Tells the webview why, and sends the current text of each file so it reloads. */

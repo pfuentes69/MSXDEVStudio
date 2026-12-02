@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { setTransactionHook, transaction } from './transaction'
+import { beginTransaction, setTransactionHook, transaction } from './transaction'
 
 afterEach(() => setTransactionHook(null))
 
@@ -27,6 +27,18 @@ describe('transaction', () => {
         throw new Error('refused')
       })
     ).rejects.toThrow('refused')
+    expect(calls).toEqual(['begin', 'end'])
+  })
+})
+
+describe('beginTransaction', () => {
+  it('does nothing without a host, and ends a host bracket exactly once', () => {
+    beginTransaction()()
+    const calls: string[] = []
+    setTransactionHook({ begin: () => calls.push('begin'), end: () => calls.push('end') })
+    const end = beginTransaction()
+    end()
+    end()
     expect(calls).toEqual(['begin', 'end'])
   })
 })

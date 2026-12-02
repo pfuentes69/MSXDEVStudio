@@ -50,6 +50,7 @@ import { samePath } from '../../../../shared/map-editor'
 import { useResourcesStore } from '../../stores/resourcesStore'
 import { useTabsStore } from '../../stores/tabsStore'
 import { watchResourceFile } from '../external-changes'
+import { undoRoute } from '../undo-route'
 import { removeMetaThroughStore } from '../meta-removal'
 import { emitAnimSaved } from './events'
 
@@ -140,7 +141,10 @@ export function animSession(path: string): AnimSession {
   session.stopWatching = watchResourceFile(path, {
     serialize: () => serialize(session),
     reload: () => void load(session),
-    isDirty: () => session.dirty
+    isDirty: () => session.dirty,
+    markClean: () => {
+      session.dirty = false
+    }
   })
   void load(session)
   return session
@@ -265,7 +269,10 @@ export function commit(session: AnimSession, next: PoseFile): void {
   markDirty(session)
 }
 
+/** The tab's own Undo (button and keyboard); a host that owns the history takes it instead (`undo-route.ts`). */
 export function undo(session: AnimSession): void {
+  const route = undoRoute()
+  if (route) return route.undo(session.path)
   if (!canUndo(session.history)) return
   session.history = undoHistory(session.history)
   session.frame = Math.min(session.frame, doc(session).frames.length - 1)
@@ -273,6 +280,8 @@ export function undo(session: AnimSession): void {
 }
 
 export function redo(session: AnimSession): void {
+  const route = undoRoute()
+  if (route) return route.redo(session.path)
   if (!canRedo(session.history)) return
   session.history = redoHistory(session.history)
   session.frame = Math.min(session.frame, doc(session).frames.length - 1)
@@ -280,6 +289,15 @@ export function redo(session: AnimSession): void {
 }
 
 export { canRedo, canUndo }
+
+/** Whether the tab's Undo button is enabled: the session's history, or the route's answer. */
+export function undoAvailable(session: AnimSession): boolean {
+  return undoRoute()?.canUndo(session.path) ?? canUndo(session.history)
+}
+
+export function redoAvailable(session: AnimSession): boolean {
+  return undoRoute()?.canRedo(session.path) ?? canRedo(session.history)
+}
 
 // ── export ──────────────────────────────────────────────────────────────────
 
