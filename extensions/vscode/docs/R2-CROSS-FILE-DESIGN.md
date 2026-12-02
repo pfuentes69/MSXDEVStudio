@@ -494,6 +494,22 @@ in VS Code.
     channel looked answered and the screen editor would have shipped unable
     to show its source.
 
+### Owner's visual check (2 December): all OK
+
+In a fresh profile with the installed VSIX, on a demo copy holding every
+editor's file type, the owner checked all twelve editors and the theme
+switch. Each looked like the desktop editor, and an edit, Cmd+Z and the
+editor's own Undo worked. Also confirmed:
+
+- the sprite list's sheet import opens;
+- deleting a tile asks first, in a VS Code dialog;
+- a map fork updates the tileset tab, and one Cmd+Z undoes both;
+- pose playback works;
+- painting a bitmap meta-tile adds tiles to its tileset;
+- the screen's source picture shows;
+- sound effects and music play;
+- the editors follow a light/dark theme switch.
+
 ## 9. What R2 leaves for the MVP
 
 - **Derived refreshes in one place.** A pose edit made both the tileset tab

@@ -93,9 +93,11 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
     meta-tiles added); `fs:readBinary` answered, as an ArrayBuffer (a Buffer
     arrived as JSON and the screen's PNG did not decode). 57/57 twice.
     **R2 is complete.**
-19. **Next (owner to choose):** the MVP items R2 leaves
-    (R2-CROSS-FILE-DESIGN.md section 9), an upstream PR of the shared-code
-    improvements (UPSTREAM-ISSUES.md), or a visual check of the editors.
+19. ~~Visual check of the editors~~ Done 2 December: all twelve editors and
+    the theme switch checked by the owner in a fresh profile — all OK.
+20. **Next (owner to choose):** the MVP items R2 leaves
+    (R2-CROSS-FILE-DESIGN.md section 9), or an upstream PR of the
+    shared-code improvements (UPSTREAM-ISSUES.md).
 
 ## Blockers
 
@@ -277,3 +279,6 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   Found: `fs:readBinary` unanswered, then a Node Buffer arriving as JSON (the
   screen's PNG did not decode) — returned as an ArrayBuffer, with a test that
   decodes it. Integration 57/57 twice, renderer 413/413. R2 complete.
+- **2026-12-02 (session 2, visual check):** The owner checked all twelve
+  desktop editors in VS Code (fresh profile, installed VSIX) and the theme
+  switch: all OK. Nothing left running.
