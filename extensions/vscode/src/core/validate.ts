@@ -1,46 +1,34 @@
 /**
- * Validation of webview messages, on the host side. A webview is not trusted
- * to send well-formed data: every message is checked here, and anything that
- * fails is dropped with a reason rather than reaching the documents.
+ * Validation of the desktop editors' webview messages, on the host side
+ * (`core/vue-protocol.ts`). A webview is not trusted to send well-formed data:
+ * every message is checked here, and anything that fails is dropped with a
+ * reason rather than reaching a document.
  */
 
 import { z } from 'zod'
-import type { ViewMessage } from './protocol'
+import type { VueToHost } from './vue-protocol'
 
-/** Bounds generous enough for any real map (255 × 255 cells) and gesture. */
-const MAX_POINTS = 65536
-const coord = z.number().int().min(0).max(255 * 8)
-const point = z.object({ x: coord, y: coord }).strict()
-const points = z.array(point).min(1).max(MAX_POINTS)
-const color = z.number().int().min(0).max(15)
-const role = z.enum(['fg', 'bg'])
+/** Project-relative, forward slashes, inside the project (the host checks again when it resolves it). */
+const path = z.string().min(1).max(1024).refine((value) => !value.startsWith('/') && !/^[a-zA-Z]:/.test(value) && !value.split('/').includes('..'), 'a project-relative path')
+/** A resource file: generous, but bounded. */
+const text = z.string().max(16 * 1024 * 1024)
 
-const operation = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('tiles.paint'), tile: z.number().int().min(0).max(255), points, color, role }).strict(),
-  z.object({ type: z.literal('map.setCells'), layer: z.number().int().min(0).max(15), cells: points, tile: z.number().int().min(0).max(255) }).strict(),
-  z
-    .object({
-      type: z.literal('map.paintPixels'),
-      layer: z.number().int().min(0).max(15),
-      points,
-      color,
-      role,
-      write: z.enum(['fork', 'edit'])
-    })
-    .strict()
-])
+const editedFile = z.object({ path, text, base: z.number().int().min(0).nullable(), save: z.boolean() }).strict()
 
 const message = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ready') }).strict(),
-  z.object({ type: z.literal('op'), opId: z.number().int().min(0), base: z.record(z.string(), z.number().int()), op: operation }).strict(),
+  z.object({ type: z.literal('edit'), files: z.array(editedFile).min(1).max(256) }).strict(),
+  z.object({ type: z.literal('openFile'), path }).strict(),
   z.object({ type: z.literal('undo') }).strict(),
   z.object({ type: z.literal('redo') }).strict(),
-  z.object({ type: z.literal('openText') }).strict(),
-  z.object({ type: z.literal('openTileset') }).strict()
+  // `args` may be absent: postMessage drops an undefined payload (`resources:list` has none).
+  z.object({ type: z.literal('invoke'), id: z.number().int().min(0), channel: z.string().min(1).max(128), args: z.unknown().optional() }).strict(),
+  // A test hook's report; its shape is the webview's business, the host only stores it.
+  z.object({ type: z.literal('state'), state: z.record(z.string(), z.unknown()) }).strict()
 ])
 
-export function parseViewMessage(raw: unknown): { ok: true; message: ViewMessage } | { ok: false; error: string } {
+export function parseVueMessage(raw: unknown): { ok: true; message: VueToHost } | { ok: false; error: string } {
   const result = message.safeParse(raw)
-  if (result.success) return { ok: true, message: result.data as ViewMessage }
-  return { ok: false, error: result.error.issues.map((issue) => `${issue.path.join('.') || '(message)'}: ${issue.message}`).join('; ') }
+  if (result.success) return { ok: true, message: result.data as VueToHost }
+  return { ok: false, error: result.error.issues.map((issue) => `${issue.path.join('.') || 'message'}: ${issue.message}`).join('; ') }
 }

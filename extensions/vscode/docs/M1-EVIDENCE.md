@@ -1,5 +1,10 @@
 # M1 feasibility evidence: MSXDEVStudio for VS Code
 
+> Historical record of milestone M1. The canvas tileset and map editors it
+> describes were replaced by the desktop app's own editors and retired in R2
+> step 5 ([R2-CROSS-FILE-DESIGN.md](R2-CROSS-FILE-DESIGN.md)); the M1-B tests
+> it cites were ported to groups "R2 step 2" and "R2 step 3".
+
 This report covers milestone M1 of `MSXDEVStudio-VSCode-Project-Proposal.md`
 (section 11.2, acceptance checklist in section 15). Each item is marked
 Passed, Failed or Not run, with its evidence. Paths are relative to
@@ -134,9 +139,13 @@ Detailed in [PLAN.md](PLAN.md).
    this. The extension solves it with D3. The desktop app has the same
    problem.
 2. **The desktop's `BuildFinished.ok` ignores failed exports.** It reflects
-   MSXgl's exit code only, so the UI can report success over an outdated
-   header. The extension fails such builds (`src/core/outcome.ts`). The
-   desktop UI should do the same.
+   MSXgl's exit code only. That is deliberate upstream: the failed export is
+   an error in the Problems panel, which the desktop opens, and `ok` itself
+   is never displayed. (This finding first said the UI could report success
+   over an outdated header; checked against upstream on 2 December, that
+   overstated it — see [UPSTREAM-ISSUES.md](UPSTREAM-ISSUES.md).) The
+   extension makes the overall result a failure (`src/core/outcome.ts`),
+   because VS Code's task and status results need one answer.
 3. **The demo files are not in the form a save writes.** A save adds the
    default keys (`cell`, `transparent`, `metas`, `placements`), as a desktop
    save does. Nothing is lost (tested), but the first diff covers the whole

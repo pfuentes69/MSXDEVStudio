@@ -2,7 +2,7 @@
 
 Status: **approved by the owner on 2 December 2026**, including open
 questions 1, 2 and 5 below. Follows [R1-VUE-SPIKE.md](R1-VUE-SPIKE.md)
-section 6. **Steps 1–4 done** (section 8), including the desktop dialogs
+section 6. **Steps 1–5 done** (section 8), including the desktop dialogs
 (the owner chose an async `ask()` seam). The bitmap meta-tile editor moved
 to step 6, with the bitmap tileset editor it paints into.
 
@@ -423,3 +423,37 @@ map):
     focus-dependent undo seen in step 3. If it fails again the test records
     both files' state, and the host log now lists every edit and undo.
 - **Tests:** 5 in the group; 63 passing overall, in two full runs.
+
+### Step 5: the M1 canvas editors retired (done 2 December)
+
+- **Removed:** the canvas webview (`src/webview/main.ts`), its provider
+  (`src/host/editors.ts`), the operation protocol (`core/operations.ts`,
+  `core/protocol.ts`) and the coordinator's view machinery
+  (`host/coordinator.ts`), with their unit tests. They remain in git history
+  (`bd890c5`). `core/documents.ts` keeps only `minimalReplace` and
+  `revisionOf`.
+- **Kept, as a small service:** `host/documents.ts` (`DocumentService.writeText`).
+  The MCP tools write through an open document with it (a minimal edit, then
+  a save), and it refuses a document with unsaved changes.
+- **Moved over:**
+  - "Open Prototype" became "Open Map beside its Tileset" and opens the
+    desktop editors.
+  - The M1-B test group, which drove canvas views, is gone; its cases are in
+    groups R2 step 2 and 3.
+  - The build and MCP groups (M1-C, M1-D) now make their unsaved edits and
+    check their views through the Vue tileset editor.
+- **Message validation carried over.** The canvas protocol checked every
+  webview message with zod, and the Vue protocol had trusted its webview.
+  `core/validate.ts` now checks every message, path traversal included, and
+  drops malformed ones with a logged reason. It caught a real problem on its
+  first run: an `invoke` with no payload (`resources:list`) arrives with no
+  `args` key, because `postMessage` drops `undefined`. Zod 4 treats
+  `unknown()` as required, so those calls were dropped and editors waited
+  forever. `args` is optional now, with a unit test.
+- **A test interaction worth knowing:** the ported build test saves the
+  tileset to disk, as a build does. It first painted the pixel the step 2
+  tests rely on, which made those strokes no-ops. The build and MCP tests now
+  paint other pixels.
+- **Tests:** 50 passing in two full runs (63 minus the 13 M1-B tests);
+  extension unit tests 21 (the canvas operation tests went with the canvas,
+  and validation tests were added).

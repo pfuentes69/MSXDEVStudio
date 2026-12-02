@@ -2,7 +2,7 @@
  * MSXDEVStudio for VS Code — feasibility prototype (milestone M1).
  *
  * Wires the desktop app's Electron-free services into VS Code: custom editors
- * over a document coordinator, the build service behind commands and tasks,
+ * (the desktop app's own Vue editors), the build service behind commands and tasks,
  * one openMSX session, and the MCP tools. See extensions/vscode/README.md.
  */
 
@@ -11,16 +11,15 @@ import { appendFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { BuildController, type HostBuildCommand } from './host/build'
-import { DocumentCoordinator } from './host/coordinator'
-import { MAP_VIEW_TYPE, registerEditors, TILESET_VIEW_TYPE } from './host/editors'
-import { registerVueEditors, VueEditorHost } from './host/vue-editors'
+import { DocumentService } from './host/documents'
+import { MAP_VUE_VIEW_TYPE, registerVueEditors, TILES_VUE_VIEW_TYPE, VueEditorHost } from './host/vue-editors'
 import { EmulatorController } from './host/emulator'
 import { mcpConfigText, McpHost } from './host/mcp'
 import { ProjectService } from './host/project'
 import { formatCheck, ToolchainService } from './host/toolchain'
 
 export interface ExtensionApi {
-  coordinator: DocumentCoordinator
+  documents: DocumentService
   projects: ProjectService
   toolchain: ToolchainService
   builds: BuildController
@@ -41,14 +40,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
   }
   const version = (context.extension.packageJSON as { version: string }).version
 
-  const coordinator = new DocumentCoordinator(log)
+  const documents = new DocumentService()
   const projects = new ProjectService()
   const toolchain = new ToolchainService(context.globalStorageUri)
   const emulator = new EmulatorController(() => toolchain.resolve().openmsx, join(context.globalStorageUri.fsPath, 'shots'))
   const builds = new BuildController(projects, toolchain, emulator, output)
-  const mcp = new McpHost({ projects, builds, coordinator, emulator, version, log })
-  context.subscriptions.push(output, coordinator, projects, emulator, builds, mcp)
-  registerEditors(context, coordinator)
+  const mcp = new McpHost({ projects, builds, documents, emulator, version, log })
+  context.subscriptions.push(output, projects, emulator, builds, mcp)
   const vueEditors = new VueEditorHost(context.extensionUri, projects, builds, log)
   registerVueEditors(context, vueEditors)
 
@@ -116,11 +114,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
     const maps = await vscode.workspace.findFiles(new vscode.RelativePattern(open.root, '**/*.map.json'), '**/{out,emul}/**')
     const pick = maps.length === 1 ? maps[0] : (await vscode.window.showQuickPick(maps.map((uri) => ({ label: vscode.workspace.asRelativePath(uri), uri })), { placeHolder: 'Map to open beside its tileset' }))?.uri
     if (!pick) return
-    await vscode.commands.executeCommand('vscode.openWith', pick, MAP_VIEW_TYPE, vscode.ViewColumn.One)
-    const document = await vscode.workspace.openTextDocument(pick)
-    const tileset = coordinator.tilesetUriOf(document)
-    if (tileset.uri) await vscode.commands.executeCommand('vscode.openWith', tileset.uri, TILESET_VIEW_TYPE, vscode.ViewColumn.Two)
-    else void vscode.window.showWarningMessage(`MSXDEVStudio: ${tileset.error}`)
+    await vscode.commands.executeCommand('vscode.openWith', pick, MAP_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+    // The map names its tileset project-relative (`MapDoc.tileset`).
+    let tileset = ''
+    try {
+      tileset = (JSON.parse((await vscode.workspace.openTextDocument(pick)).getText()) as { tileset?: string }).tileset ?? ''
+    } catch {
+      // A map whose text does not parse opens alone; its editor says why.
+    }
+    if (tileset) await vscode.commands.executeCommand('vscode.openWith', vscode.Uri.joinPath(vscode.Uri.file(open.root), ...tileset.split('/')), TILES_VUE_VIEW_TYPE, vscode.ViewColumn.Two)
+    else void vscode.window.showWarningMessage(`MSXDEVStudio: ${vscode.workspace.asRelativePath(pick)} names no tileset.`)
   })
   register('msxdevstudio.showTextSource', async (uri?: vscode.Uri) => {
     const target = uri ?? (vscode.window.tabGroups.activeTabGroup.activeTab?.input as { uri?: vscode.Uri } | undefined)?.uri
@@ -188,7 +191,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
     await mcp.start(mcpPort())
   }
 
-  return { coordinator, projects, toolchain, builds, emulator, mcp, output, vueEditors }
+  return { documents, projects, toolchain, builds, emulator, mcp, output, vueEditors }
 }
 
 export function deactivate(): void {

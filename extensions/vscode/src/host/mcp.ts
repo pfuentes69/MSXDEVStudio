@@ -6,7 +6,7 @@
  *
  * - `build` → `BuildController.run(command, 'agent')` (blocked, not saved,
  *   when the person has unsaved project files);
- * - `write_file`/`write_resource` → `DocumentCoordinator.writeText`, through
+ * - `write_file`/`write_resource` → `DocumentService.writeText`, through
  *   the open `TextDocument` when there is one, refused when it is dirty, and
  *   refused on a stale `revision`;
  * - `emulator_*` → the one `EmulatorController` the Run command uses;
@@ -31,7 +31,7 @@ import { createMcpServer, type McpDeps, type RendererCalls, type RendererMethod,
 import { requestAllowed } from '../../../../src/main/services/mcp-service'
 import { findResourceFiles, inspectResource } from '../../../../src/main/services/resources'
 import type { BuildController } from './build'
-import type { DocumentCoordinator } from './coordinator'
+import type { DocumentService } from './documents'
 import type { EmulatorController } from './emulator'
 import type { ProjectService } from './project'
 
@@ -55,7 +55,7 @@ export class McpHost implements vscode.Disposable {
     private readonly deps: {
       projects: ProjectService
       builds: BuildController
-      coordinator: DocumentCoordinator
+      documents: DocumentService
       emulator: EmulatorController
       version: string
       log: (line: string) => void
@@ -147,7 +147,7 @@ export class McpHost implements vscode.Disposable {
 
   /** The tools' view of VS Code. Exposed for the integration tests, which drive it over a real MCP client too. */
   mcpDeps(): McpDeps {
-    const { projects, builds, coordinator, emulator } = this.deps
+    const { projects, builds, documents, emulator } = this.deps
     const root = (): string => {
       const open = projects.current
       if (!open) throw new Error('No MSX project is open in this VS Code window.')
@@ -223,7 +223,7 @@ export class McpHost implements vscode.Disposable {
           }
           const resource = parseResource(path, kind === 'metatiles' ? JSON.stringify({ version: 3 }) : '{}')
           resource.doc.export = defaultExport(path)
-          await coordinator.writeText(uriOf(path), serializeResource(resource))
+          await documents.writeText(uriOf(path), serializeResource(resource))
           await vscode.commands.executeCommand('vscode.open', uriOf(path))
           return path as RendererCalls[M]['result']
         }
@@ -278,7 +278,7 @@ export class McpHost implements vscode.Disposable {
           }))
       },
       readFile: (path) => readFile(join(root(), ...path.split('/')), 'utf-8'),
-      writeFile: (path, content) => coordinator.writeText(uriOf(path), content),
+      writeFile: (path, content) => documents.writeText(uriOf(path), content),
       exists: async (path) => {
         try {
           await stat(join(root(), ...path.split('/')))

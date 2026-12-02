@@ -28,6 +28,7 @@ import { normalizeMap, type MapDoc } from '../../../../src/shared/msx/map'
 import { replayReorders, samePath } from '../../../../src/shared/map-editor'
 import type { TilesReorderEvent } from '../../../../src/shared/tile-editor'
 import type { EditedFile, HostToVue, VueEditorState, VueToHost } from '../core/vue-protocol'
+import { parseVueMessage } from '../core/validate'
 import type { BuildController } from './build'
 import type { ProjectService } from './project'
 
@@ -96,7 +97,12 @@ export class VueEditorHost implements vscode.Disposable {
     const view: Attached = { document, panel, known: new Map(), touched: new Set(), state: null, stateWaiters: [] }
     this.attached.add(view)
     panel.onDidDispose(() => this.attached.delete(view))
-    panel.webview.onDidReceiveMessage((message: VueToHost) => void this.received(view, message))
+    panel.webview.onDidReceiveMessage((raw: unknown) => {
+      // A webview is not trusted to send well-formed data (core/validate.ts).
+      const parsed = parseVueMessage(raw)
+      if (!parsed.ok) return this.log(`Vue editor: dropped a malformed message from ${this.pathOf(document.uri)}: ${parsed.error}`)
+      void this.received(view, parsed.message)
+    })
   }
 
   // ── test hooks ──────────────────────────────────────────────────────────

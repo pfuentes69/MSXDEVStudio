@@ -1,0 +1,39 @@
+# Upstream issues: problems in the original repo found by the extension work
+
+The original desktop app is
+[GaragusoPD/MSXDEVStudio](https://github.com/GaragusoPD/MSXDEVStudio). This fork
+(`pfuentes69/MSXDEVStudio`) has issues turned off. When the extension work
+finds a bug in the desktop code, it is checked against upstream `main` and
+reported there as an issue or a PR (the owner's instruction, 2 December 2026).
+Only real upstream bugs are reported, not adaptations for VS Code.
+
+Upstream `main` checked: `ba08e82` (same as this branch's baseline).
+
+## Reported
+
+None yet.
+
+## Checked and not reported
+
+| Candidate | Found in | Verdict |
+| --- | --- | --- |
+| MSXgl validation only checks that files exist: on macOS the bundled Linux/Windows SDCC, MSXtk, Node and msxtar pass, then every build fails with `spawn ENOEXEC` (60 root tests fail the same way on macOS) | M1 finding 1 | **Not a bug upstream.** The upstream README says macOS is not supported. Possible enhancement: validate tools by running them, as the extension does (decision D3). Report as an enhancement if macOS support comes up. |
+| `BuildFinished.ok` is MSXgl's exit code alone, true when a resource export failed | M1 finding 2 | **Deliberate upstream.** CLAUDE.md: "A failed export does not stop the build, but it is an error in `BuildFinished.problems`". The UI shows that error in the Problems panel and opens it; `ok` itself is never displayed (`buildStore.lastOk` is unused). The narrower question, that Build and Run launches a ROM built with the old header, is a design choice, not a bug. |
+
+## Shared-code improvements that could go upstream as a PR
+
+Made for the extension, they change nothing in the desktop's behaviour and
+are covered by the desktop's tests. They are not bug fixes, so they would be
+offered as one PR only if the owner wants that:
+
+- `renderer/src/keyboard.ts`: `isTypingTarget` out of `commands.ts`, which
+  pulled the whole workbench into every editor.
+- `renderer/src/editors/undo-route.ts`: lets a host own an editor's
+  Undo/Redo. Adopted by the sprite, tile, map, pose and bitmap-meta sessions.
+- `renderer/src/editors/dialogs.ts`: `ask()` instead of `window.confirm` in
+  the editors (22 calls).
+- `renderer/src/editors/transaction.ts`, plus `markClean` and
+  `watchedResourcesAt`/`registerWatchedResource` in `external-changes.ts`.
+- `stores/projectStore.ts` loads the terminal (xterm) only when a project
+  opens.
+- `SheetImportDialog`'s `locked` property.

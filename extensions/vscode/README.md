@@ -15,8 +15,7 @@ is built is in [docs/PLAN.md](docs/PLAN.md).
 - **Editors.** Sprite sheets (`*.sprites.json`), tilesets (`*.tiles.json`),
   maps (`*.map.json`), animated tiles (`*.anim-tiles.json`) and pattern
   meta-tiles (`*.meta-tiles.json`) open in the desktop app's own editors
-  (MSX Sprites / Tileset / Map / Poses). The M1 canvas tileset and map editors are still
-  available under Reopen Editor With…. The VS Code
+  (MSX Sprites / Tileset / Map / Poses). The VS Code
   text document is the only copy of the data. Edits reach every view of a
   file, also in split views and beside the JSON text. Undo, redo, save,
   revert and changes made outside VS Code all work through VS Code's own
@@ -91,7 +90,7 @@ All are under **MSXDEVStudio:** in the Command Palette.
 
 | Command | What it does |
 | --- | --- |
-| Open Prototype | Opens the project's map beside its tileset |
+| Open Map beside its Tileset | Opens a map, and the tileset it draws with in the next column |
 | Open as JSON Text | Opens the active resource as text, beside the editor |
 | Check Toolchain | Runs each tool and reports what was found |
 | Export Resources | Exports `res/` to C headers, as a build does first |

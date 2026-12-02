@@ -84,9 +84,13 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
     `.meta-tiles.json`); meta removal across tabs as one undo step; live
     meta → tileset refresh; unlocked sheet import with new files opening in
     VS Code. 63/63 (twice). Bitmap meta editor moved to step 6.
-17. **Next: R2 step 5**, retire the M1 canvas editors (the coordinator's
-    document tracking stays as the host's document service), then step 6:
-    the remaining single-file editors and the bitmap pair.
+17. ~~R2 step 5~~ Done 2 December: the M1 canvas editors are retired
+    (webview, provider, operation protocol, coordinator); MCP writes through
+    a small `DocumentService`; the desktop editors' messages are validated
+    (zod), which caught a dropped-message bug at once. 50/50 twice.
+18. **Next: R2 step 6**, the remaining single-file editors (sound effects,
+    music, screens, worlds, software sprites) and the bitmap tileset and
+    meta-tile pair.
 
 ## Blockers
 
@@ -100,10 +104,10 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 | Area | Location |
 | --- | --- |
 | Extension entry, commands, tasks, status bar | `src/extension.ts` |
-| VS Code-free core (documents, operations, protocol and validation, toolchain and overlay, FR-08 outcome) | `src/core/` |
-| Coordinator (D1, D2, D4), custom editors, project, toolchain, build controller (D5), emulator, MCP host (D6) | `src/host/` |
-| Webview (tileset and map views) | `src/webview/main.ts` |
-| R1 spike: desktop Vue sprite editor (bridge, glue, provider, Vite build) | `src/webview-vue/`, `src/host/vue-editors.ts`, `src/core/vue-protocol.ts`, `vite.webview.config.mts` |
+| VS Code-free core (text helpers, Vue protocol and its validation, toolchain and overlay, FR-08 outcome) | `src/core/` |
+| Desktop editors' host (D7–D11), document service for MCP, project, toolchain, build controller (D5), emulator, MCP host (D6) | `src/host/` |
+| Desktop editors in webviews (document bridge, shared mount, one entry per editor, Vite build) | `src/webview-vue/`, `src/host/vue-editors.ts`, `src/core/vue-protocol.ts`, `vite.webview.config.mts` |
+| *Retired in R2 step 5:* the M1 canvas editors (`src/webview/main.ts`, `src/host/editors.ts`, `src/host/coordinator.ts`, `src/core/operations.ts`, `src/core/protocol.ts`) | git history (`bd890c5`) |
 | Unit tests (28) / EDH integration tests (24) | `test/unit/`, `test/integration/` |
 | Native MSXhex build script | `scripts/build-native-tools.sh` → `.native/bin/MSXhex` |
 | Bundling, VSIX packaging, third-party notices | `esbuild.mjs`, `npm run package`, `THIRD-PARTY-NOTICES.md` (generated) |
@@ -257,3 +261,9 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   step across tabs (D9 now also adjusts maps in the batch); write-means-save
   no longer saves a file with unsaved edits; new files created with
   contents; live meta refresh. Integration 63/63 twice, renderer 413/413.
+- **2026-12-02 (session 2, R2 step 5):** M1 canvas editors retired; M1-B
+  tests dropped (ported in R2 steps 2–3), M1-C/D tests now drive the Vue
+  tileset editor; message validation added and immediately caught invokes
+  without a payload being dropped. Integration 50/50 twice, renderer
+  413/413. Upstream check (owner's instruction): no reportable upstream bug
+  yet — see UPSTREAM-ISSUES.md.

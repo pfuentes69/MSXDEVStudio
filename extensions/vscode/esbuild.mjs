@@ -1,4 +1,5 @@
-// Bundles the extension host code (Node, CommonJS) and the webview (browser).
+// Bundles the extension host code (Node, CommonJS). The webviews (the desktop's
+// Vue editors) are built by Vite: vite.webview.config.mts.
 // The shared MSXDEVStudio modules under ../../src are bundled in from source;
 // their npm dependencies (MCP SDK, zod, yauzl) resolve from the repository's
 // root node_modules. `node esbuild.mjs --tests` also bundles the integration
@@ -21,16 +22,6 @@ const builds = [
     target: 'node22',
     // `electron` is only ever a type import in the shared services; keep it out regardless.
     external: ['vscode', 'electron'],
-    sourcemap: true,
-    logLevel: 'info'
-  },
-  {
-    entryPoints: ['src/webview/main.ts'],
-    outfile: 'dist/webview.js',
-    bundle: true,
-    platform: 'browser',
-    format: 'iife',
-    target: 'es2022',
     sourcemap: true,
     logLevel: 'info'
   }
@@ -65,8 +56,8 @@ if (tests) {
 if (watch) {
   for (const options of builds) await (await esbuild.context(options)).watch()
 } else {
-  const results = await Promise.all(builds.slice(0, 2).map((options) => esbuild.build({ ...options, metafile: true })).concat(builds.slice(2).map((options) => esbuild.build(options))))
-  writeNotices(results.slice(0, 2).map((result) => result.metafile), vuePackages())
+  const results = await Promise.all(builds.slice(0, 1).map((options) => esbuild.build({ ...options, metafile: true })).concat(builds.slice(1).map((options) => esbuild.build(options))))
+  writeNotices(results.slice(0, 1).map((result) => result.metafile), vuePackages())
 }
 
 /** The packages in the Vite-built webview (R1 spike), as its build listed them; `npm run build:vue` runs first. */

@@ -25,26 +25,6 @@
   "contributes": {
     "customEditors": [
       {
-        "viewType": "msxdevstudio.tileset",
-        "displayName": "MSX Tileset (M1 canvas prototype)",
-        "selector": [
-          {
-            "filenamePattern": "*.tiles.json"
-          }
-        ],
-        "priority": "option"
-      },
-      {
-        "viewType": "msxdevstudio.map",
-        "displayName": "MSX Map (M1 canvas prototype)",
-        "selector": [
-          {
-            "filenamePattern": "*.map.json"
-          }
-        ],
-        "priority": "option"
-      },
-      {
         "viewType": "msxdevstudio.spritesVue",
         "displayName": "MSX Sprites (desktop editor)",
         "selector": [
@@ -91,7 +71,7 @@
     "commands": [
       {
         "command": "msxdevstudio.openPrototype",
-        "title": "Open Prototype (map beside its tileset)",
+        "title": "Open Map beside its Tileset",
         "category": "MSXDEVStudio"
       },
       {

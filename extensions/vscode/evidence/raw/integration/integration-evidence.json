@@ -1,72 +1,4 @@
 {
-  "B.load": {
-    "project": "/Users/pedro/Development/MSX/MSXDEVStudio/extensions/vscode/.work/integration/demo_msx1",
-    "mapView": "res/level.map.json",
-    "tileset": "res/tiles.tiles.json"
-  },
-  "B.crossViewEdit": {
-    "tile": 35,
-    "tilesVersion": [
-      1,
-      2
-    ],
-    "mapViewSawVersion": 2
-  },
-  "B.undoRedo": {
-    "undoneTo": "425c1ec9c6300da9",
-    "redoneTo": "a371c501ab0c59dd"
-  },
-  "B.staleAndInvalid": {
-    "stale": "Stale view: tiles.tiles.json changed (version 4 → 5). Refreshed; repeat the edit.",
-    "invalid": "dropped by validation"
-  },
-  "B.fork": {
-    "cell": {
-      "tile": 35,
-      "uses": 453,
-      "x": 0,
-      "y": 0
-    },
-    "newIndex": 64,
-    "note": "appended tile 64",
-    "versions": {
-      "before": {
-        "map": 1,
-        "tiles": 5
-      },
-      "after": {
-        "map": 2,
-        "tiles": 6
-      }
-    }
-  },
-  "B.splitUndoDetected": {
-    "dangling": 1
-  },
-  "B.editInPlace": {
-    "tile": 35,
-    "cellsShowingIt": 453
-  },
-  "B.splitView": {
-    "views": 2,
-    "convergedAt": 10
-  },
-  "B.invalidJson": {
-    "error": "Invalid JSON: Unexpected token 'g', \"garbage{\n \"... is not valid JSON",
-    "opRefused": "tiles.tiles.json: Invalid JSON: Unexpected token 'g', \"garbage{\n \"... is not valid JSON"
-  },
-  "B.save": {
-    "revision": "8cd2bf1d1cf00502"
-  },
-  "B.externalClean": {
-    "reloadedRevision": "186f93d6e0145061"
-  },
-  "B.externalDirty": {
-    "kept": "unsaved text kept; revert loads the external change"
-  },
-  "B.closeReopen": {
-    "revision": "905eb29036318d8b"
-  },
   "C.toolchain": {
     "toolchain": {
       "platform": "darwin",
@@ -288,9 +220,9 @@
     "root": "/Users/pedro/Development/MSX/MSXDEVStudio/extensions/vscode/.work/integration/demo_msx1"
   },
   "D.dirtyRefused": "res/tiles.tiles.json is open in MSXDEVStudio with unsaved changes. Ask the user to save or close it first (or call save_all), so neither copy overwrites the other.",
-  "D.staleRefused": "res/tiles.tiles.json changed since revision 01d1fd29c74629fa (it is now 898fae6f303d6272). Read it again, reapply your change, and write with the new revision.",
+  "D.staleRefused": "res/tiles.tiles.json changed since revision c7df9810236110a0 (it is now f05cb70043e338be). Read it again, reapply your change, and write with the new revision.",
   "D.writeThroughDocument": {
-    "revision": "d9f357512b31cb29",
+    "revision": "9c0c3ebf094f7bb3",
     "problems": []
   },
   "D.build": [
@@ -306,8 +238,8 @@
       "media": "emul/rom/demo.rom",
       "note": "Booting. C-BIOS needs ~10 s before the game runs: call emulator_wait with ms 12000."
     },
-    "booted": "Waited 12000 ms of emulated time (clock 0.000 s → 12.022 s).",
-    "settled": "Waited 300 ms of emulated time (clock 16.966 s → 17.276 s).",
+    "booted": "Waited 12000 ms of emulated time (clock 0.020 s → 12.062 s).",
+    "settled": "Waited 300 ms of emulated time (clock 16.986 s → 17.299 s).",
     "satBefore": "01b00: 8f 10 00 01 8f 10 04 07 8f 10 08 0f d0 00 00 00",
     "satAfter": "01b00: 8f 48 00 01 8f 48 04 07 8f 48 08 0f d0 00 00 00",
     "xBefore": 16,

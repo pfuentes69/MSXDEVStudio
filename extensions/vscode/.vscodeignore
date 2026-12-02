@@ -1,6 +1,5 @@
 **
 !dist/extension.js
-!dist/webview.js
 !dist/vue/*.js
 !dist/vue/*.css
 !dist/vue/chunks/*.js
