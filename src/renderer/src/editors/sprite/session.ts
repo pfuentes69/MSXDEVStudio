@@ -80,7 +80,10 @@ export function spriteSession(path: string): SpriteSession {
   session.stopWatching = watchResourceFile(path, {
     serialize: () => serializeResource({ kind: 'sprites', doc: session.history.present }),
     reload: () => void load(session),
-    isDirty: () => session.dirty
+    isDirty: () => session.dirty,
+    markClean: () => {
+      session.dirty = false
+    }
   })
   void load(session)
   return session

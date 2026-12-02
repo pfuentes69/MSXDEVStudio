@@ -1,0 +1,201 @@
+/**
+ * The desktop's `window.api`, answered from inside a VS Code webview, for every
+ * file the editor touches (docs/R2-CROSS-FILE-DESIGN.md, D7, D8, D10).
+ *
+ * A desktop editor knows files only through IPC: `fs:read`, `fs:write`,
+ * `fs:changed`. Here each file is a mirror of its TextDocument:
+ *
+ * - `fs:read` of a file: the host's text for it (the open TextDocument, unsaved
+ *   edits included, else the disk), held here and kept current by `changed`.
+ * - `fs:changed`: fired for a held file whenever the host reports a change this
+ *   webview did not make, so the editor reloads through its existing
+ *   outside-change path (`editors/external-changes.ts`).
+ * - Writes: each `tabsStore.setDirty(path, true)` the glue reports, and each
+ *   `fs:write` of another file, joins the current batch. At the end of the task
+ *   — or of a `transaction` — the batch goes to the host as one edit, so one
+ *   undo step across every file in it, and each document is marked clean here:
+ *   its unsaved state is VS Code's now.
+ * - `fs:write` of the editor's own file is its Save: the batch, then a save.
+ *
+ * Anything else is forwarded to the host, which answers what it can and
+ * refuses the rest by name; refused channels are recorded.
+ */
+
+import type { FsChangeEvent, IpcApi, IpcEvents, WindowApi } from '../../../../src/shared/ipc'
+import { watchedResourcesAt } from '../../../../src/renderer/src/editors/external-changes'
+import { setTransactionHook } from '../../../../src/renderer/src/editors/transaction'
+import type { EditedFile, HostToVue, VueToHost } from '../core/vue-protocol'
+
+interface VsCodeApi {
+  postMessage(message: VueToHost): void
+}
+declare function acquireVsCodeApi(): VsCodeApi
+
+const vscode = acquireVsCodeApi()
+
+export function post(message: VueToHost): void {
+  vscode.postMessage(message)
+}
+
+let ownPath = ''
+/** Each file's text as this webview holds it, and the sequence number of that text. */
+const held = new Map<string, { text: string; seq: number }>()
+/** Paths an editor marked dirty in this task (or transaction), to serialize at the flush. */
+const dirty = new Set<string>()
+/** `fs:write`s of files waiting for the flush; they win over a serializer. */
+const written = new Map<string, string>()
+let saveAfterFlush = false
+let flushQueued = false
+let transactions = 0
+let lastRefusal: string | undefined
+const unsupported: string[] = []
+const unregistered = new Set<string>()
+const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>()
+let nextId = 1
+const changeListeners = new Set<(event: FsChangeEvent) => void>()
+
+export function unsupportedChannels(): string[] {
+  return [...unsupported]
+}
+
+export function lastRefusalReason(): string | undefined {
+  return lastRefusal
+}
+
+/** Paths that were marked dirty but that no open editor had registered, so could not be serialized. */
+export function unregisteredPaths(): string[] {
+  return [...unregistered]
+}
+
+/** Reported by the glue: an editor marked `path` dirty (its `tabsStore.setDirty(path, true)`). */
+export function noteDirty(path: string): void {
+  dirty.add(path)
+  queueFlush()
+}
+
+function queueFlush(): void {
+  if (flushQueued || transactions > 0) return
+  flushQueued = true
+  queueMicrotask(() => {
+    flushQueued = false
+    flush()
+  })
+}
+
+/** Sends everything this task (or transaction) changed as one edit. */
+function flush(): void {
+  if (transactions > 0) return
+  const files: EditedFile[] = []
+  const cleaned: (() => void)[] = []
+  const paths = new Set([...dirty, ...written.keys()])
+  for (const path of paths) {
+    let text = written.get(path)
+    const resources = watchedResourcesAt(path)
+    if (text === undefined) {
+      if (!resources.length) {
+        unregistered.add(path)
+        continue
+      }
+      text = resources[0].serialize()
+    }
+    for (const resource of resources) if (resource.markClean) cleaned.push(resource.markClean)
+    const before = held.get(path)
+    if (before?.text === text) continue
+    files.push({ path, text, base: before?.seq ?? null })
+    // The host counts the same way: an accepted edit is the next number.
+    held.set(path, { text, seq: (before?.seq ?? 0) + (before ? 1 : 0) })
+  }
+  dirty.clear()
+  written.clear()
+  const save = saveAfterFlush
+  saveAfterFlush = false
+  for (const markClean of cleaned) markClean()
+  if (files.length || save) post({ type: 'edit', files, save })
+}
+
+function forward(channel: string, args: unknown): Promise<unknown> {
+  const id = nextId++
+  post({ type: 'invoke', id, channel, args })
+  return new Promise((resolve, reject) => pending.set(id, { resolve, reject })).catch((error: Error) => {
+    if (error.message.startsWith('Unsupported channel') && !unsupported.includes(channel)) unsupported.push(channel)
+    throw error
+  })
+}
+
+async function read(path: string): Promise<string> {
+  const waiting = written.get(path)
+  if (waiting !== undefined) return waiting
+  const known = held.get(path)
+  if (known) return known.text
+  const answer = (await forward('fs:read', { path })) as { text: string; seq: number }
+  // A `changed` may have arrived while the read was in flight; the higher number wins.
+  const now = held.get(path)
+  if (!now || now.seq < answer.seq) held.set(path, answer)
+  return held.get(path)!.text
+}
+
+const api: WindowApi = {
+  invoke<K extends keyof IpcApi>(channel: K, payload: IpcApi[K]['req']): Promise<IpcApi[K]['res']> {
+    const path = (payload as { path?: string } | undefined)?.path
+    if (channel === 'fs:read' && path) return read(path) as Promise<IpcApi[K]['res']>
+    if (channel === 'fs:write' && path) {
+      written.set(path, (payload as { content: string }).content)
+      if (path === ownPath) saveAfterFlush = true
+      queueFlush()
+      return Promise.resolve(undefined as IpcApi[K]['res'])
+    }
+    return forward(channel, payload) as Promise<IpcApi[K]['res']>
+  },
+  on<K extends keyof IpcEvents>(channel: K, handler: (payload: IpcEvents[K]) => void): () => void {
+    if (channel !== 'fs:changed') return () => undefined
+    const listener = handler as (event: FsChangeEvent) => void
+    changeListeners.add(listener)
+    return () => changeListeners.delete(listener)
+  }
+}
+
+/**
+ * Installs `window.api` and the transaction hook, and waits for the document.
+ * Resolves with the `init` message; test messages go to `onMessage`.
+ */
+export function installDocuments(onMessage: (message: HostToVue) => void): Promise<Extract<HostToVue, { type: 'init' }>> {
+  ;(window as unknown as { api: WindowApi }).api = api
+  setTransactionHook({
+    begin: () => {
+      transactions++
+    },
+    end: () => {
+      transactions = Math.max(0, transactions - 1)
+      if (transactions === 0) flush()
+    }
+  })
+  return new Promise((resolve) => {
+    window.addEventListener('message', (event: MessageEvent<HostToVue>) => {
+      const message = event.data
+      switch (message.type) {
+        case 'init':
+          ownPath = message.path
+          held.set(message.path, { text: message.text, seq: message.seq })
+          resolve(message)
+          return
+        case 'changed':
+          held.set(message.path, { text: message.text, seq: message.seq })
+          for (const listener of changeListeners) listener({ type: 'change', path: message.path })
+          return
+        case 'refused':
+          lastRefusal = message.reason
+          return
+        case 'response': {
+          const waiting = pending.get(message.id)
+          pending.delete(message.id)
+          if (message.ok) waiting?.resolve(message.value)
+          else waiting?.reject(new Error(message.error))
+          return
+        }
+        default:
+          onMessage(message)
+      }
+    })
+    post({ type: 'ready' })
+  })
+}

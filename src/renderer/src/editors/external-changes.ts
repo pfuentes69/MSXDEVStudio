@@ -128,6 +128,25 @@ export interface WatchedResource {
   isDirty: () => boolean
   /** Told when a dirty document declined a change, so the editor can say so. */
   onDiverged?: () => void
+  /**
+   * Forget the unsaved state without writing: the document's current text has
+   * been handed to whoever holds the file now. Unused in this app; a host
+   * that keeps the document elsewhere (the VS Code extension, whose
+   * TextDocument is the file) calls it after taking each change.
+   */
+  markClean?: () => void
+}
+
+/** Every watched resource, by path: what `watchedResourcesAt` answers. */
+const resources = new Map<string, Set<WatchedResource>>()
+
+/**
+ * The documents the open editors hold for `path`, as they registered them.
+ * Lets a host serialize and clean a document without knowing which editor
+ * holds it; nothing in this app calls it.
+ */
+export function watchedResourcesAt(path: string): WatchedResource[] {
+  return [...(resources.get(path) ?? [])]
 }
 
 /**
@@ -138,7 +157,10 @@ export interface WatchedResource {
  * outside edit and reloads over the user's work.
  */
 export function watchResourceFile(path: string, resource: WatchedResource): () => void {
-  return watchExternalEdits(`resource:${path}`, path, ({ text }) => {
+  const held = resources.get(path) ?? new Set<WatchedResource>()
+  held.add(resource)
+  resources.set(path, held)
+  const stop = watchExternalEdits(`resource:${path}`, path, ({ text }) => {
     // Our own save, arriving back through the watcher.
     if (resource.serialize() === text) return true
     if (resource.isDirty()) {
@@ -148,6 +170,11 @@ export function watchResourceFile(path: string, resource: WatchedResource): () =
     resource.reload()
     return true
   })
+  return () => {
+    stop()
+    held.delete(resource)
+    if (!held.size) resources.delete(path)
+  }
 }
 
 /**
@@ -157,6 +184,7 @@ export function watchResourceFile(path: string, resource: WatchedResource): () =
 export function resetExternalWatches(): void {
   subscribed = false
   entries.clear()
+  resources.clear()
   for (const timer of pendingReads.values()) clearTimeout(timer)
   pendingReads.clear()
   divergedListeners.clear()

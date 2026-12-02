@@ -66,8 +66,13 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 11. **Design approved 2 December:**
     [R2-CROSS-FILE-DESIGN.md](R2-CROSS-FILE-DESIGN.md) (D7–D11). The owner
     accepted undo per document, live propagation and explicit transactions.
-12. **In progress: R2 step 1**, the generalized bridge (D7, D8, D10) and the
-    host's batch edit, with the sprite editor moved onto it.
+12. ~~R2 step 1~~ Done 2 December: the generalized document bridge
+    (`src/webview-vue/documents.ts`), multi-file batches with per-file
+    staleness on the host, desktop `markClean`/`watchedResourcesAt`/
+    `transaction`. Tests `R2.read`, `R2.twoFiles`, `R2.stale`; 38/38.
+13. **Next: R2 step 2**, the Vue tileset editor (`.tiles.json`), with the
+    tileset store registered through `watchResourceFile`'s contract and the
+    13 M1-B tests ported.
 
 ## Blockers
 
@@ -218,3 +223,6 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   Sheet import hosted in the webview, locked to the open file. Desktop
   changes: `SheetImportDialog` `locked` prop, `projectStore` loads the
   terminal on demand. Integration 35/35, renderer 402/402, root check clean.
+- **2026-12-02 (session 2, R2 step 1):** Design approved. Generalized
+  bridge and host batch edit; sprite editor moved onto it with no change to
+  its tests. Integration 38/38, renderer 406/406, root check clean.

@@ -2,7 +2,7 @@
 
 Status: **approved by the owner on 2 December 2026**, including open
 questions 1, 2 and 5 below. Follows [R1-VUE-SPIKE.md](R1-VUE-SPIKE.md)
-section 6. Implementation starts with step 1 (section 6).
+section 6. **Step 1 done** (section 8); step 2 next.
 
 ## 1. The problem
 
@@ -213,3 +213,41 @@ disproven on the hardest pair of editors.
    `fs:read` is in flight, is automatic but harder to reason about.
    Recommendation: explicit, for the two flows that need it. **Accepted by
    the owner: explicit.**
+
+## 8. Progress
+
+### Step 1: the generalized bridge (done 2 December)
+
+- **Desktop.**
+  - `editors/external-changes.ts`: `WatchedResource.markClean()`, and
+    `watchedResourcesAt(path)` to find what each editor registered for a path.
+  - The sprite session provides `markClean`.
+  - `editors/transaction.ts`: `transaction(fn)` and `setTransactionHook`,
+    which does nothing on the desktop.
+  - Unit tests for each. Nothing changes in the desktop's behaviour:
+    renderer tests 406/406.
+- **Webview** (`src/webview-vue/documents.ts`, replacing `bridge.ts`):
+  - It answers `fs:read`, `fs:write` and `fs:changed` for any project path,
+    plus `fs:stat`/`fs:create` through the host.
+  - A `setDirty(path, true)` for any path, and any `fs:write` of another file,
+    joins the task's batch; a transaction holds the batch.
+  - The flush serializes through what the session registered, sends one
+    `edit`, and calls `markClean`.
+  - The glue no longer knows about the sprite session's `dirty` flag.
+- **Host** (`src/host/vue-editors.ts`):
+  - Each view holds a text and a sequence number per file. A batch is checked
+    file by file (D10) and applied as one `WorkspaceEdit`.
+  - A file that isn't open is opened in the background by the edit. A new
+    file is created, then filled. VS Code is expected to create it empty on
+    disk and hold the text unsaved until a save; not tested yet (see below).
+  - Files VS Code doesn't have open are watched on disk (`**/*.json`).
+  - What the view will hold is recorded *before* the edit is applied, so it
+    never hears its own edit back.
+- **Tests.** 3 new integration tests (`R2.read`, `R2.twoFiles`, `R2.stale`)
+  and the 11 R1 tests unchanged; 38/38 overall. The two-file test was checked
+  by making the bridge send each file as its own edit: it then fails with
+  "one undo to revert both files".
+- **Not yet covered:** a new file created by an edit (`base: null`) is
+  implemented, but no test exercises it until step 4's unlocked sheet import.
+  The `transaction` hold is tested on the desktop side only, until meta
+  removal uses it in step 4.

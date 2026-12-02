@@ -646,5 +646,74 @@ export function defineTests(): void {
       assert.equal(doc(SPRITES).getText(), before)
       record('R1.keyboardGuard', { unchanged: true })
     })
+    describe('R2 step 1: the files an editor touches beyond its own', () => {
+      const OTHER = vscode.Uri.file(join(WS, 'res/intro.map.json'))
+      const other = (): vscode.TextDocument => doc(OTHER)
+      const readOther = async (): Promise<string> => {
+        const state = await vue().nextState(SPRITES, { type: 'test', op: 'readOther', path: 'res/intro.map.json' })
+        assert.ok(state.readOther?.ok, state.readOther?.error)
+        return state.readOther.text!
+      }
+      const replaceAll = async (uri: vscode.Uri, text: string): Promise<void> => {
+        const edit = new vscode.WorkspaceEdit()
+        edit.replace(uri, new vscode.Range(doc(uri).positionAt(0), doc(uri).positionAt(doc(uri).getText().length)), text)
+        assert.ok(await vscode.workspace.applyEdit(edit))
+      }
+
+      before(async () => {
+        await vscode.workspace.openTextDocument(OTHER)
+        await revert(SPRITES, SPRITES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      })
+
+      after(async () => {
+        for (const uri of [OTHER, SPRITES]) {
+          if (!doc(uri).isDirty) continue
+          await vscode.window.showTextDocument(uri)
+          await vscode.commands.executeCommand('workbench.action.files.revert')
+        }
+        await focus(SPRITES, SPRITES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      })
+
+      it("reading another file gets its unsaved text in VS Code, and later changes to it reach the webview", async () => {
+        const unsaved = `${other().getText()} `
+        await replaceAll(OTHER, unsaved)
+        assert.equal(await readOther(), unsaved, 'the TextDocument, not the disk')
+        const later = `${unsaved} `
+        await replaceAll(OTHER, later)
+        // `fs:read` answers from what the webview holds: kept current by the host's `changed`.
+        await until(async () => (await readOther()) === later, 'the change to reach the webview')
+        record('R2.read', { unsavedSeen: true, laterSeen: true })
+      })
+
+      it('a gesture that changes two files is one edit, and one undo reverts both', async () => {
+        const spritesBefore = doc(SPRITES).getText()
+        const otherBefore = await readOther()
+        const state = vue().lastState(SPRITES)!
+        await vue().nextState(SPRITES, { type: 'test', op: 'paintAndWrite', ...blankPixel(sprites(state.text)), path: 'res/intro.map.json', text: `${otherBefore}\n` })
+        await until(() => doc(SPRITES).getText() !== spritesBefore && other().getText() === `${otherBefore}\n`, 'both files to change')
+        await focus(SPRITES, SPRITES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+        await vscode.commands.executeCommand('undo')
+        await until(() => doc(SPRITES).getText() === spritesBefore && other().getText() === otherBefore, 'one undo to revert both files')
+        record('R2.twoFiles', { oneUndoRevertedBoth: true })
+      })
+
+      it('an edit based on a text the file no longer has is refused, and the webview gets the current text', async () => {
+        const based = await readOther()
+        // The webview builds its edit from `based`; the file changes before the host sees it.
+        void vue().nextState(SPRITES, { type: 'test', op: 'writeOther', path: 'res/intro.map.json', text: `${based}\n\n` })
+        const meanwhile = `${based}  `
+        await replaceAll(OTHER, meanwhile)
+        const refusal = await until(async () => {
+          if (other().getText() !== meanwhile) return 'applied'
+          const reason = (await vue().nextState(SPRITES, { type: 'test', op: 'state' })).lastRefusal ?? ''
+          return reason.includes('intro.map.json') ? reason : null
+        }, 'the host to refuse the stale edit')
+        assert.equal(other().getText(), meanwhile, 'the stale write did not land')
+        assert.match(refusal, /intro\.map\.json changed since/)
+        await until(async () => (await readOther()) === meanwhile, 'the webview to hold the current text')
+        record('R2.stale', { refusal })
+      })
+    })
+
   })
 }

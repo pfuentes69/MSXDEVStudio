@@ -1,11 +1,12 @@
 /**
- * R1 spike: the desktop app's own sprite editor (`SpriteEditorTab.vue`, its
- * session, its Pinia stores) mounted unchanged in a VS Code webview.
+ * The desktop app's own sprite editor (`SpriteEditorTab.vue`, its session, its
+ * Pinia stores) mounted unchanged in a VS Code webview (R1 spike, R2 design).
  *
  * Nothing in the desktop editor knows it is here. The glue is three things:
- * `window.api` (bridge.ts), one open tab in the real `tabsStore` naming the
- * file, and a Pinia `$onAction` hook that turns each commit — which the session
- * reports through `tabsStore.setDirty(path, true)` — into one TextDocument edit.
+ * `window.api` (documents.ts), one open tab in the real `tabsStore` naming the
+ * file, and a Pinia `$onAction` hook that reports each document an editor
+ * marks dirty (`tabsStore.setDirty(path, true)`) to the document bridge, which
+ * sends everything one task changed as one edit.
  */
 
 import '../../../../src/renderer/src/theme.css'
@@ -25,7 +26,7 @@ import { setUndoRoute } from '../../../../src/renderer/src/editors/undo-route'
 import { useImageImport } from '../../../../src/renderer/src/composables/useImageImport'
 import quantizeWorkerUrl from '../../../../src/renderer/src/workers/quantize.worker.ts?worker&url'
 import type { HostToVue, VueEditorState } from '../core/vue-protocol'
-import { installBridge, noteOwnText, post, unsupportedChannels } from './bridge'
+import { installDocuments, lastRefusalReason, noteDirty, post, unsupportedChannels } from './documents'
 
 function serialized(session: SpriteSession): string {
   return serializeResource({ kind: 'sprites', doc: doc(session) })
@@ -100,6 +101,7 @@ async function probeImageImport(): Promise<VueEditorState['imageImport']> {
 }
 
 let sheetImport: VueEditorState['sheetImport']
+let readOther: VueEditorState['readOther']
 
 /**
  * Loaded on demand: the dialog imports into every kind of resource, so it
@@ -154,6 +156,8 @@ function stateOf(session: SpriteSession): VueEditorState {
     text: serialized(session),
     sprites: doc(session).sprites.length,
     unsupported: unsupportedChannels(),
+    lastRefusal: lastRefusalReason(),
+    readOther,
     sheetDialog: sheetDialog(),
     sheetImport,
     imageImport,
@@ -229,7 +233,7 @@ async function main(): Promise<void> {
   routeUndoToVsCode()
   await allowResourceWorkers()
 
-  const init = await installBridge(async (message: HostToVue) => {
+  const init = await installDocuments(async (message: HostToVue) => {
     if (message.type !== 'test' || !session) return
     if (message.op === 'save') await saveSession(session)
     if (message.op === 'undoButton') undo(session)
@@ -242,11 +246,25 @@ async function main(): Promise<void> {
     }
     if (message.op === 'sheetImport') sheetImport = await probeSheetImport(init.path)
     if (message.op === 'ctrlZ') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))
-    if (message.op === 'paint') {
-      const active = session
-      const size = doc(active).size
-      commit(active, updateLayer(doc(active), active.selection, (layer) => paintLine(layer, message.x, message.y, message.x, message.y, size, true)))
+    if (message.op === 'readOther') {
+      try {
+        readOther = { ok: true, text: await window.api.invoke('fs:read', { path: message.path }) }
+      } catch (error) {
+        readOther = { ok: false, error: String(error) }
+      }
     }
+    const paint = (x: number, y: number): void => {
+      const active = session!
+      const size = doc(active).size
+      commit(active, updateLayer(doc(active), active.selection, (layer) => paintLine(layer, x, y, x, y, size, true)))
+    }
+    if (message.op === 'paint') paint(message.x, message.y)
+    if (message.op === 'paintAndWrite') {
+      // One task: both land in the same batch, as a map fork's two files will.
+      paint(message.x, message.y)
+      void window.api.invoke('fs:write', { path: message.path, content: message.text })
+    }
+    if (message.op === 'writeOther') void window.api.invoke('fs:write', { path: message.path, content: message.text })
     post({ type: 'state', state: stateOf(session) })
   })
 
@@ -277,20 +295,15 @@ async function main(): Promise<void> {
   const tabs = useTabsStore(pinia)
   tabs.open({ id: init.path, title: init.title, extension: 'sprites.json', filePath: init.path, dirty: false, closable: true })
 
-  // Each commit, undo or redo inside the editor marks its tab dirty; that is
-  // the moment its document becomes the TextDocument's next text. The session
-  // is then clean again: what it holds is no longer unsaved *here*, it is
-  // VS Code's (dirty there, undoable there), and a clean session is what lets
-  // the next outside change — VS Code's own undo included — reload it.
+  // Each commit, undo or redo in any editor session — or the tileset store —
+  // marks its document dirty; that is the moment the document becomes its
+  // TextDocument's next text. The bridge serializes it through what the
+  // session registered (`watchResourceFile`), sends every file the task
+  // changed as one edit, and marks each clean: its unsaved state is VS Code's
+  // now, and a clean session is what lets the next outside change reload it.
   tabs.$onAction(({ name, args, after }) => {
-    if (name !== 'setDirty' || args[1] !== true || args[0] !== init.path) return
-    after(() => {
-      if (!session) return
-      const text = serialized(session)
-      session.dirty = false
-      noteOwnText(text)
-      post({ type: 'edit', text })
-    })
+    if (name !== 'setDirty' || args[1] !== true) return
+    after(() => noteDirty(args[0] as string))
   })
 
   session = spriteSession(init.path)

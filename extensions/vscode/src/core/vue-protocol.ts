@@ -1,13 +1,20 @@
 /**
- * Messages between a desktop Vue editor running in a webview (R1 spike) and
- * the extension host. The webview half is `src/webview-vue/bridge.ts`, which
- * presents them to the editor as the desktop's `window.api`; the host half is
- * `src/host/vue-editors.ts`.
+ * Messages between a desktop Vue editor running in a webview and the extension
+ * host. The webview half is `src/webview-vue/documents.ts`, which presents them
+ * to the editor as the desktop's `window.api`; the host half is
+ * `src/host/vue-editors.ts`. Design: docs/R2-CROSS-FILE-DESIGN.md.
  *
- * The TextDocument stays the only authority (D1): every editor commit arrives
- * as an `edit` with the whole serialized document, and every change the editor
- * did not make (undo, redo, revert, the JSON text, a write on disk) goes back
- * as `changed`, which the editor takes through its existing outside-change path.
+ * - Every file a webview holds mirrors its TextDocument (D7). The host sends
+ *   a file's text when the webview reads it, and again (`changed`) whenever
+ *   it changes from anywhere else; the editor takes that through its existing
+ *   outside-change path.
+ * - One gesture is one `edit` carrying every file it changed (D8), applied as
+ *   one WorkspaceEdit, so one undo step.
+ * - Each file's text carries a sequence number, per webview and file. An edit
+ *   names the number of the text it was based on; if any file has moved on
+ *   since, the host refuses the whole edit and sends the current text (D10).
+ *   Both sides count the same way: +1 for each text the host sends, and +1
+ *   for each file of an accepted edit.
  */
 
 import type { OpenProject } from '../../../../src/shared/ipc'
@@ -18,9 +25,11 @@ export type HostToVue =
    * as the desktop's IPC uses; `project` fills the desktop's project store,
    * which the sheet-import dialog needs.
    */
-  | { type: 'init'; path: string; title: string; text: string; project: OpenProject | null }
-  /** The TextDocument changed and the editor did not cause it. */
-  | { type: 'changed'; text: string }
+  | { type: 'init'; path: string; title: string; text: string; seq: number; project: OpenProject | null }
+  /** A file this webview holds changed, and not through this webview's own edit. */
+  | { type: 'changed'; path: string; text: string; seq: number }
+  /** An edit was refused (stale, or not applied); `changed` for its files follows. */
+  | { type: 'refused'; reason: string }
   /** The answer to an `invoke`. */
   | { type: 'response'; id: number; ok: true; value: unknown }
   | { type: 'response'; id: number; ok: false; error: string }
@@ -39,13 +48,22 @@ export type HostToVue =
   | { type: 'test'; op: 'openSheetImport' }
   /** Runs the dialog's own `applySheetImport` into this file: one 16×16 two-colour cell. */
   | { type: 'test'; op: 'sheetImport' }
+  /** Reads another project file through the desktop's `fs:read`, as an editor would. */
+  | { type: 'test'; op: 'readOther'; path: string }
+  /** In one task: a stroke on this file and a `fs:write` of another (a two-file gesture). */
+  | { type: 'test'; op: 'paintAndWrite'; x: number; y: number; path: string; text: string }
+  /** A `fs:write` of another file on its own. */
+  | { type: 'test'; op: 'writeOther'; path: string; text: string }
 
 export type VueToHost =
   | { type: 'ready' }
-  /** The editor committed: the whole document, serialized as a desktop save would write it. */
-  | { type: 'edit'; text: string }
-  /** The editor's own Save: apply `text` if it differs, then save the TextDocument. */
-  | { type: 'save'; text: string }
+  /**
+   * One gesture: every file it changed, serialized as a desktop save would
+   * write it, each with the sequence number of the text it was based on (null
+   * for a file the webview never read, which must not exist yet). `save`: the
+   * editor's own Save, so save its document once applied.
+   */
+  | { type: 'edit'; files: EditedFile[]; save: boolean }
   /** The editor's own Undo/Redo button: run VS Code's, on this document (the history is VS Code's). */
   | { type: 'undo' }
   | { type: 'redo' }
@@ -53,6 +71,13 @@ export type VueToHost =
   | { type: 'invoke'; id: number; channel: string; args: unknown }
   /** What the editor shows now (answers `test: state`, and is sent after every load). */
   | { type: 'state'; state: VueEditorState }
+
+export interface EditedFile {
+  /** Project-relative, forward slashes. */
+  path: string
+  text: string
+  base: number | null
+}
 
 export interface VueEditorState {
   loading: boolean
@@ -62,6 +87,10 @@ export interface VueEditorState {
   sprites: number
   /** Channels the editor called that nothing answered, in order of first use. */
   unsupported: string[]
+  /** The last refusal the host sent, if any. */
+  lastRefusal?: string
+  /** What the last `readOther` test read. */
+  readOther?: { ok: boolean; text?: string; error?: string }
   /** Whether the sheet-import dialog is showing, and locked to this file. */
   sheetDialog: { open: boolean; destinationLocked: boolean; targetLocked: boolean; target: string }
   /** The last `sheetImport` test's outcome line. */

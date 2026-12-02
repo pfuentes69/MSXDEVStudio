@@ -1,27 +1,30 @@
 /**
- * R1 spike: the desktop app's own Vue sprite editor as a VS Code custom text
- * editor for `*.sprites.json`.
+ * The desktop app's own Vue editors as VS Code custom text editors (R1 spike,
+ * R2 design): today the sprite editor, for `*.sprites.json`.
  *
  * The webview (`src/webview-vue/`, built by Vite into `dist/vue/`) runs the
- * desktop editor unchanged behind a `window.api` bridge. This side keeps the
- * TextDocument the only authority (D1):
+ * desktop editor unchanged behind a `window.api` bridge. This side keeps every
+ * TextDocument the only authority (D1), for every file a webview holds (D7):
  *
- * - an `edit` from the editor becomes one `WorkspaceEdit` (dirty state, undo,
- *   redo, hot exit and Save All are VS Code's);
- * - any change the editor did not send — VS Code's undo/redo, a revert, the
- *   JSON text editor, a write on disk — goes back as `changed`, and the editor
- *   reloads through its own outside-change path;
+ * - a webview's `edit` carries every file one gesture changed, and becomes one
+ *   `WorkspaceEdit`, so one undo step across them (D8); files that are not open
+ *   are opened in the background by the edit, as a rename refactoring does;
+ * - an edit based on a text a file no longer has is refused whole (D10), and
+ *   the webview is sent the current text;
+ * - any change a webview did not make to a file it holds — VS Code's
+ *   undo/redo, a revert, another tab, the JSON text, a write on disk — goes to
+ *   it as `changed`, and the editor reloads through its outside-change path;
  * - the editor's other IPC calls are answered here when the extension has an
  *   equivalent, and refused otherwise, by name, so the gap is measurable.
  */
 
 import * as vscode from 'vscode'
 import { randomBytes } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { isAbsolute, join, normalize, relative } from 'node:path'
 import { findResourceFiles } from '../../../../src/main/services/resources'
 import { parseResource, resourceKindOf } from '../../../../src/shared/msx/resource'
-import type { HostToVue, VueEditorState, VueToHost } from '../core/vue-protocol'
+import type { EditedFile, HostToVue, VueEditorState, VueToHost } from '../core/vue-protocol'
 import type { BuildController } from './build'
 import type { ProjectService } from './project'
 
@@ -30,8 +33,12 @@ export const SPRITES_VUE_VIEW_TYPE = 'msxdevstudio.spritesVue'
 interface Attached {
   document: vscode.TextDocument
   panel: vscode.WebviewPanel
-  /** The text the editor holds, as far as this side knows: what it sent, or what it was last sent. */
-  viewText: string
+  /**
+   * Every file this webview holds, by project-relative path: the text it has,
+   * as far as this side knows, and that text's sequence number (see
+   * core/vue-protocol.ts). Its keys are the files it is sent `changed` for.
+   */
+  known: Map<string, { text: string; seq: number }>
   state: VueEditorState | null
   stateWaiters: ((state: VueEditorState) => void)[]
 }
@@ -46,7 +53,11 @@ export class VueEditorHost implements vscode.CustomTextEditorProvider, vscode.Di
     private readonly builds: BuildController,
     private readonly log: (line: string) => void
   ) {
-    this.subscriptions.push(vscode.workspace.onDidChangeTextDocument((event) => this.documentChanged(event.document)))
+    this.subscriptions.push(vscode.workspace.onDidChangeTextDocument((event) => this.documentChanged(event.document.uri)))
+    // A file a webview holds but VS Code does not have open changes only on
+    // disk (an agent, a checkout). An open one is reported by VS Code itself.
+    const watcher = vscode.workspace.createFileSystemWatcher('**/*.json')
+    this.subscriptions.push(watcher, watcher.onDidChange((uri) => this.diskChanged(uri)), watcher.onDidCreate((uri) => this.diskChanged(uri)))
   }
 
   dispose(): void {
@@ -58,7 +69,7 @@ export class VueEditorHost implements vscode.CustomTextEditorProvider, vscode.Di
     const root = vscode.Uri.joinPath(this.extensionUri, 'dist', 'vue')
     panel.webview.options = { enableScripts: true, localResourceRoots: [root] }
     panel.webview.html = pageHtml(panel.webview, root)
-    const entry: Attached = { document, panel, viewText: document.getText(), state: null, stateWaiters: [] }
+    const entry: Attached = { document, panel, known: new Map(), state: null, stateWaiters: [] }
     this.attached.add(entry)
     panel.onDidDispose(() => this.attached.delete(entry))
     panel.webview.onDidReceiveMessage((message: VueToHost) => void this.received(entry, message))
@@ -88,24 +99,24 @@ export class VueEditorHost implements vscode.CustomTextEditorProvider, vscode.Di
 
   private async received(entry: Attached, message: VueToHost): Promise<void> {
     switch (message.type) {
-      case 'ready':
-        entry.viewText = entry.document.getText()
+      case 'ready': {
+        const path = this.pathOf(entry.document.uri)
+        const text = entry.document.getText()
+        entry.known.clear()
+        entry.known.set(path, { text, seq: 0 })
         this.post(entry, {
           type: 'init',
-          path: this.pathOf(entry.document),
+          path,
           title: entry.document.uri.path.split('/').pop() ?? '',
-          text: entry.viewText,
+          text,
+          seq: 0,
           project: this.projects.current
         })
         return
+      }
       case 'edit':
-        entry.viewText = message.text
-        await this.replaceText(entry.document, message.text)
-        return
-      case 'save':
-        entry.viewText = message.text
-        await this.replaceText(entry.document, message.text)
-        await entry.document.save()
+        if (message.files.length) await this.applyEdit(entry, message.files)
+        if (message.save) await entry.document.save()
         return
       case 'undo':
       case 'redo':
@@ -121,7 +132,7 @@ export class VueEditorHost implements vscode.CustomTextEditorProvider, vscode.Di
       }
       case 'invoke':
         try {
-          this.post(entry, { type: 'response', id: message.id, ok: true, value: await this.invoke(message.channel, message.args) })
+          this.post(entry, { type: 'response', id: message.id, ok: true, value: await this.invoke(message.channel, message.args, entry) })
         } catch (error) {
           this.post(entry, { type: 'response', id: message.id, ok: false, error: error instanceof Error ? error.message : String(error) })
         }
@@ -129,8 +140,31 @@ export class VueEditorHost implements vscode.CustomTextEditorProvider, vscode.Di
   }
 
   /** The desktop IPC channels the extension can answer; every other one is refused by name. */
-  private async invoke(channel: string, args: unknown): Promise<unknown> {
+  private async invoke(channel: string, args: unknown, entry?: Attached): Promise<unknown> {
     switch (channel) {
+      // D7: a file is its TextDocument when VS Code has it open, the disk otherwise.
+      case 'fs:read': {
+        const { path } = args as { path: string }
+        const text = this.currentText(this.uriOf(path))
+        if (text === null) throw new Error(`ENOENT: ${path} does not exist`)
+        const held = entry?.known.get(path)
+        if (held && held.text === text) return held
+        const next = { text, seq: held ? held.seq + 1 : 0 }
+        entry?.known.set(path, next)
+        return next
+      }
+      case 'fs:stat': {
+        const uri = this.uriOf((args as { path: string }).path)
+        if (this.openDocument(uri)) return { isDirectory: false, size: this.openDocument(uri)!.getText().length, mtimeMs: Date.now() }
+        if (!existsSync(uri.fsPath)) return null
+        const stat = statSync(uri.fsPath)
+        return { isDirectory: stat.isDirectory(), size: stat.size, mtimeMs: stat.mtimeMs }
+      }
+      case 'fs:create': {
+        const { path, kind } = args as { path: string; kind: 'file' | 'directory' }
+        if (kind === 'directory') await vscode.workspace.fs.createDirectory(this.uriOf(path))
+        return undefined
+      }
       case 'resources:exportOne': {
         const { path, force } = args as { path: string; force?: boolean }
         return this.builds.exportOneFromDisk(path, force ?? true)
@@ -163,21 +197,101 @@ export class VueEditorHost implements vscode.CustomTextEditorProvider, vscode.Di
     }
   }
 
-  private documentChanged(document: vscode.TextDocument): void {
-    for (const entry of this.attached) {
-      if (entry.document !== document) continue
-      const text = document.getText()
-      if (text === entry.viewText) continue
-      entry.viewText = text
-      this.post(entry, { type: 'changed', text })
+  // ── documents ───────────────────────────────────────────────────────────
+
+  /**
+   * D8 and D10: one gesture's files as one WorkspaceEdit, or none of them.
+   * Each file must still have the text its base number names, or (base null)
+   * not exist yet. What this webview will hold is recorded *before* the edit
+   * is applied, since VS Code reports the change while applying it and this
+   * webview must not hear its own edit back.
+   */
+  private async applyEdit(entry: Attached, files: EditedFile[]): Promise<void> {
+    const stale = files.filter((file) => {
+      const current = this.currentText(this.uriOf(file.path))
+      if (file.base === null) return current !== null
+      const held = entry.known.get(file.path)
+      return !held || held.seq !== file.base || held.text !== current
+    })
+    if (stale.length) return this.refuse(entry, files, `${stale.map((file) => file.path).join(', ')} changed since this editor read ${stale.length === 1 ? 'it' : 'them'}`)
+
+    const edit = new vscode.WorkspaceEdit()
+    const before = new Map(entry.known)
+    for (const file of files) {
+      const uri = this.uriOf(file.path)
+      const open = this.openDocument(uri) ?? (existsSync(uri.fsPath) ? await vscode.workspace.openTextDocument(uri) : null)
+      if (open) {
+        if (open.getText() === file.text) continue
+        edit.replace(uri, new vscode.Range(open.positionAt(0), open.positionAt(open.getText().length)), file.text)
+      } else {
+        edit.createFile(uri, { ignoreIfExists: false })
+        edit.insert(uri, new vscode.Position(0, 0), file.text)
+      }
+      entry.known.set(file.path, { text: file.text, seq: file.base === null ? 0 : file.base + 1 })
+    }
+    if (edit.size === 0) return
+    if (!(await vscode.workspace.applyEdit(edit))) {
+      entry.known.clear()
+      for (const [path, held] of before) entry.known.set(path, held)
+      this.refuse(entry, files, 'VS Code did not apply the edit')
     }
   }
 
-  private async replaceText(document: vscode.TextDocument, text: string): Promise<void> {
-    if (document.getText() === text) return
-    const edit = new vscode.WorkspaceEdit()
-    edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), text)
-    if (!(await vscode.workspace.applyEdit(edit))) this.log(`Vue editor: edit to ${document.uri.fsPath} was not applied`)
+  /** Tells the webview why, and sends the current text of each file so it reloads. */
+  private refuse(entry: Attached, files: EditedFile[], reason: string): void {
+    this.log(`Vue editor: edit refused: ${reason}`)
+    this.post(entry, { type: 'refused', reason })
+    for (const file of files) {
+      const text = this.currentText(this.uriOf(file.path))
+      if (text === null) continue
+      const held = entry.known.get(file.path)
+      const seq = held ? held.seq + 1 : 0
+      entry.known.set(file.path, { text, seq })
+      this.post(entry, { type: 'changed', path: file.path, text, seq })
+    }
+  }
+
+  /** A file changed (in VS Code, or on disk): every webview holding it, except one that already has this text, is told. */
+  private documentChanged(uri: vscode.Uri): void {
+    const text = this.currentText(uri)
+    if (text === null) return
+    const path = this.pathOf(uri)
+    for (const entry of this.attached) {
+      const held = entry.known.get(path)
+      if (!held || held.text === text) continue
+      const next = { text, seq: held.seq + 1 }
+      entry.known.set(path, next)
+      this.post(entry, { type: 'changed', path, ...next })
+    }
+  }
+
+  private diskChanged(uri: vscode.Uri): void {
+    // An open document's own change event covers it (VS Code reloads it from disk).
+    if (!this.openDocument(uri)) this.documentChanged(uri)
+  }
+
+  private openDocument(uri: vscode.Uri): vscode.TextDocument | undefined {
+    return vscode.workspace.textDocuments.find((document) => document.uri.toString() === uri.toString())
+  }
+
+  /** The text VS Code has for the file if it is open, else the disk's; null when it does not exist. */
+  private currentText(uri: vscode.Uri): string | null {
+    const open = this.openDocument(uri)
+    if (open) return open.getText()
+    try {
+      return readFileSync(uri.fsPath, 'utf-8')
+    } catch {
+      return null
+    }
+  }
+
+  /** A project-relative path from the desktop's IPC, refused if it leaves the project. */
+  private uriOf(path: string): vscode.Uri {
+    const root = this.projects.current?.root
+    if (!root) throw new Error('No project is open')
+    const clean = normalize(path).split('\\').join('/')
+    if (isAbsolute(clean) || clean.startsWith('..')) throw new Error(`${path} is outside the project`)
+    return vscode.Uri.file(join(root, clean))
   }
 
   private post(entry: Attached, message: HostToVue): void {
@@ -185,9 +299,9 @@ export class VueEditorHost implements vscode.CustomTextEditorProvider, vscode.Di
   }
 
   /** Project-relative, forward slashes: the path the desktop's IPC and resource exports use. */
-  private pathOf(document: vscode.TextDocument): string {
-    const root = this.projects.current?.root ?? vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath
-    return (root ? relative(root, document.uri.fsPath) : document.uri.fsPath).split('\\').join('/')
+  private pathOf(uri: vscode.Uri): string {
+    const root = this.projects.current?.root ?? vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath
+    return (root ? relative(root, uri.fsPath) : uri.fsPath).split('\\').join('/')
   }
 }
 

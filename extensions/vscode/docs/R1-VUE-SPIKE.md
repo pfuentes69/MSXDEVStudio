@@ -22,7 +22,7 @@ state across files and will cost more than the sprite editor did (section 6).
 | Piece | Where | Size |
 | --- | --- | --- |
 | Desktop seam: `isTypingTarget` moved out of `commands.ts` | `src/renderer/src/keyboard.ts` (repository root) | All 9 editors import it from there now |
-| `window.api` bridge | `src/webview-vue/bridge.ts` | ~110 lines |
+| `window.api` bridge | `src/webview-vue/bridge.ts`, generalized by R2 step 1 into `src/webview-vue/documents.ts` | ~110 lines, now ~200 |
 | Glue: one tab in the real `tabsStore`, commit → edit, theme | `src/webview-vue/sprite.ts` | ~110 lines |
 | Message protocol | `src/core/vue-protocol.ts` | ~50 lines |
 | Custom editor provider | `src/host/vue-editors.ts` | ~200 lines |
