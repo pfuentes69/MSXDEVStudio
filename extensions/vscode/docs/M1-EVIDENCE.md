@@ -7,14 +7,13 @@ Passed, Failed or Not run, with its evidence. Paths are relative to
 
 ## Verdict
 
-**All eight acceptance items pass, but two manual checks under item 2 are
-still open.** The native Apple Silicon build and boot work. A real AI agent
+**All eight acceptance items pass.** The native Apple Silicon build and boot work. A real AI agent
 (Claude Code) completed an edit, build, run and inspect loop in the running
 extension, with its claims backed by VRAM reads and screenshots.
 
-The two open checks are hands-on confirmations that need a person at the
-screen (see item 2). The behaviour behind both is already covered by
-automated tests.
+The owner did the two hands-on checks under item 2 on 2 December. They also
+corrected one claim from session 1: VS Code shows no "Undo in 2 files" dialog
+for an extension's edit (finding 5).
 
 **Recommendation: proceed to the MVP**, with the risks below planned in. The
 main one is reusing the desktop app's Vue editors. The architecture worked
@@ -44,7 +43,7 @@ Not tested on Windows or Linux. Nothing here claims they work.
 | # | Item | Result | Evidence |
 | --- | --- | --- | --- |
 | 1 | Launches in an Extension Development Host; local VSIX installs in a clean profile | **Passed** | The 24 integration tests run in an Extension Development Host. On 2 December the VSIX was rebuilt (with the README) and installed into a new, empty profile (`.work/vsix-clean`). It activated, found the project and started MCP, which listed 25 tools: `evidence/raw/vsix/clean-profile-extension.log` |
-| 2 | Tileset and dependent map share live data; edit, undo/redo, save/reload, text and external changes, split views | **Passed (automated); 2 manual checks open** | 13 integration tests (`B.*` in `evidence/raw/integration/integration-evidence.json`): one gesture is one edit and reaches the map, undo/redo, stale and malformed operations refused, a fork changes both files in one edit, split views converge, broken JSON is refused, save matches disk, external change to a clean and to a dirty document, close and reopen. **Open:** (a) VS Code's "Undo in 2 files / Undo this file" dialog after a fork, chosen by hand. It is a modal dialog, which a test cannot click; the result of choosing "this file" (a dangling cell that the map flags) is tested. (b) A look at both canvases. This machine gives no screen-recording permission (`screencapture` fails). |
+| 2 | Tileset and dependent map share live data; edit, undo/redo, save/reload, text and external changes, split views | **Passed** | 13 integration tests (`B.*` in `evidence/raw/integration/integration-evidence.json`): one gesture is one edit and reaches the map, undo/redo, stale and malformed operations refused, a fork changes both files in one edit, split views converge, broken JSON is refused, save matches disk, external change to a clean and to a dirty document, close and reopen. **Manual, by the owner, 2 December** (clean profile, installed VSIX, fresh `demo_msx1` copy under git): (a) a fork, then Cmd+Z in the map, undid both files at once with no dialog: the new tile was gone and neither tab was unsaved. (b) A fork, then a stamp elsewhere in the map, then Cmd+Z in the tileset undid only the tileset half. The map showed "1 cell(s) name a tile the tileset does not have (shown red/black)…", and two Cmd+Z in the map cleared it. (c) Both canvases looked right. Nothing was saved and `git diff` of the copy was empty afterwards. |
 | 3 | Native Apple Silicon export and compile of a real ROM, which boots in openMSX | **Passed** | `test/unit/build-real.test.ts` builds a 32 KB `demo.rom` with native SDCC and MSXhex. The agent run built and booted one too: `evidence/agent/agent-shot-1.png` (title), `-2` (game) |
 | 4 | Invalid asset/export and compiler error give accurate failures; diagnostics navigate | **Passed** | `C.exportFailure`: MSXgl succeeds, the overall result is failed, and the diagnostic is on `res/tiles.tiles.json`. `C.compilerError`: diagnostic at the right `player.c` line, and opening it lands there. The agent run hit the planted compiler error and was told `player.c:23: error 20: Undefined identifier 'playerSpeedBoost'` |
 | 5 | Human commands and MCP use the same services; a conflicting agent write is rejected without losing unsaved work | **Passed** | `D.dirtyRefused` (the unsaved edit survives), `D.staleRefused`, `D.writeThroughDocument` (views update, nothing left unsaved), `D.build` (same build controller, build id increments), `C.agentBlocked`. The agent's own writes carried the `revision` it had read |
@@ -144,9 +143,16 @@ Detailed in [PLAN.md](PLAN.md).
    file.
 4. **Settings scope.** VS Code ignores `machine`-scoped settings in workspace
    settings, so the tool paths use `machine-overridable`.
-5. **Undo.** `undo` acts on the active editor. A fork always prompts "Undo in
-   N files / Undo this file". "Undo this file" can leave a map cell pointing at
-   a tile that no longer exists, so the map view marks such cells (tested).
+5. **Undo.** `undo` acts on the active editor. Session 1 expected VS Code's
+   "Undo in N files / Undo this file" dialog for a fork. VS Code 1.148 never
+   shows it for an extension's edit: `BulkEditService.apply` files every
+   `WorkspaceEdit` in its own undo group, and `_confirmAndExecuteWorkspaceUndo`
+   asks only for an edit outside a group. One Cmd+Z undoes a fork in both
+   files (checked by hand). When one of the files has changed on its own since
+   the fork, VS Code splits it instead (`_tryToSplitAndUndo`): it warns and
+   undoes only the active file. Undone from the tileset, that leaves a map
+   cell pointing at a missing tile, which the map view marks (tested, and
+   checked by hand).
 6. **Proxy delay inside the extension host.** A `fetch` made from inside the
    extension host (the test client) waited about 30 s on VS Code's proxy
    lookup. The test profile sets `http.proxySupport: off`. External agents are
@@ -172,7 +178,7 @@ Detailed in [PLAN.md](PLAN.md).
 | R1 | **Vue editor reuse.** The desktop editors depend on Pinia and `window.api`. Rewriting each one as a webview duplicates the largest part of the app. | Before more editors, spike one Vue editor in a webview behind a `window.api` shim that sends calls to the coordinator. |
 | R2 | **Native toolchain on macOS** relies on Homebrew SDCC versions that MSXgl does not pin. | Record the tested SDCC version, check it in Check Toolchain, and propose upstream that MSXgl ship macOS binaries. |
 | R3 | **No way for an agent to wait for emulated time.** `after N` returns at once, so an agent's waits are accidental. | **Approved for before the MVP (2 December).** Add an `emulator_wait` (or a `waitMs` on `emulator_keys`/`emulator_screenshot`) to the shared MCP server, and say how to wait in the agent guide. |
-| R4 | **Multi-file undo** depends on a VS Code dialog the extension cannot control. | Keep marking dangling cells. Look at making forks reversible from the map alone. |
+| R4 | **Multi-file undo** follows VS Code's undo-group rules, which the extension does not control and which differ from what session 1 assumed (finding 5). A split undo can leave dangling cells. | Keep marking dangling cells. Look at making forks reversible from the map alone. Keep a manual check of undo across files on each VS Code update. |
 | R5 | **Only tested on macOS.** | Run the integration suite on Windows and Linux before claiming them. |
 
 ## 7. Reproducing
@@ -192,7 +198,6 @@ the agent demo, copy `demo_msx1` again and plant the line at the top of
 
 ## 8. Next step
 
-Have the owner do the two manual checks under item 2. Then review this
-report at the M1 decision point (proposal section 11.2). If the decision is
+Review this report at the M1 decision point (proposal section 11.2). If the decision is
 to proceed, start the MVP with the R1 spike (one Vue editor in a webview)
 and the R3 tool, before adding more editors.

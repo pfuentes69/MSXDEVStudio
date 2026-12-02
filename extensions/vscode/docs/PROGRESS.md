@@ -6,8 +6,8 @@ session.
 
 ## Current status
 
-**Milestone M1: ready for review.** All eight acceptance items pass. Two
-manual checks under item 2 are still open and need the owner at the screen.
+**Milestone M1: ready for review.** All eight acceptance items pass,
+including the owner's manual checks under item 2 (2 December).
 The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 
 | Field | Value |
@@ -23,7 +23,7 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 | # | Item | Status | Evidence or blocker |
 | --- | --- | --- | --- |
 | 1 | Extension launches in an Extension Development Host; local VSIX installs in a clean profile | **Passed** | Rebuilt VSIX (with README) installed into a new profile `.work/vsix-clean`; activated, MCP listed 25 tools (`evidence/raw/vsix/`) |
-| 2 | Tileset and map share live data; edit, undo/redo, save/reload, text and external changes, split views | **Passed (automated), 2 manual checks open** | 13 integration tests. Open: (a) "Undo in 2 files" / "Undo this file" after a fork, by hand; (b) look at both canvases (B2) |
+| 2 | Tileset and map share live data; edit, undo/redo, save/reload, text and external changes, split views | **Passed** | 13 integration tests, plus the owner's manual checks: one Cmd+Z undoes a fork in both files (no dialog: VS Code groups extension edits); a split undo leaves a flagged dangling cell; canvases look right |
 | 3 | Native Apple Silicon export and compile of a real ROM, which boots in openMSX | **Passed** | `build-real.test.ts`; the agent's build booted (`evidence/agent/agent-shot-*.png`) |
 | 4 | Invalid asset/export and compiler error give accurate failures; diagnostics navigate | **Passed** | Integration tests; the agent got the planted error with file and line |
 | 5 | Human commands and MCP share services; a conflicting agent write is rejected | **Passed** | Integration tests; the agent's writes carried revisions |
@@ -33,11 +33,8 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 
 ## Open items, in order
 
-1. **Owner: manual checks for item 2.** In a clean profile (see Restart),
-   fork-paint a map cell, press Cmd+Z in the map editor and choose "Undo in 2
-   files" (both files restore); repeat and choose "Undo this file" (the map
-   view should show the red/black dangling-cell warning). Look over both
-   canvases once. Record the result in M1-EVIDENCE.md item 2.
+1. ~~Owner: manual checks for item 2~~ Done 2 December. Both passed; the
+   expected dialog does not exist (finding 5 corrected).
 2. ~~Commit session 2's changes~~ Done, on `vscode-feasibility`.
 3. **R3 `emulator_wait`: approved by the owner on 2 December**, to be added to
    the shared MCP server before the MVP starts. Update `docs/claude.md`, spec
@@ -51,7 +48,7 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 | ID | Blocker | Next action |
 | --- | --- | --- |
 | B1 | ~~`claude -p` stalled with no output~~ **Resolved 2 December:** it waits on inherited stdin; with `< /dev/null` it ran at once. | None |
-| B2 | `screencapture` fails here ("could not create image from display"): no screen-recording permission | Manual visual check by the owner (open item 1) |
+| B2 | `screencapture` fails here ("could not create image from display"): no screen-recording permission | Worked around: the owner checked the canvases by hand on 2 December |
 
 ## What exists
 
@@ -91,8 +88,9 @@ agent waits). Kept here for history:
    settings; tool paths use `machine-overridable`.
 5. **Undo.** `undo` acts on the *active* editor. A custom editor's undo
    (priority 105) outranks the webview's (100), and single-file undo of an
-   extension `WorkspaceEdit` needs no confirmation. Multi-file elements (a
-   fork) always prompt "Undo in N files / Undo this file". Splitting can leave
+   extension `WorkspaceEdit` needs no confirmation. *(Corrected 2 December: VS Code
+   shows no dialog for an extension's multi-file edit; see M1-EVIDENCE.md
+   finding 5.)* Splitting can leave
    a map cell pointing at a missing tile; the map view flags it (tested).
 6. **Proxy delay in the extension host.** A `fetch` made *inside* the
    extension host (the test client) was delayed about 30 s by VS Code's proxy
@@ -163,3 +161,8 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   M1-EVIDENCE.md; repackaged the VSIX and installed it in a new clean profile.
   Unit 28/28, integration 24/24. Stopped safely; nothing left running.
   The owner approved R3 (`emulator_wait` before the MVP) and the commit.
+- **2026-12-02 (session 2, later):** Committed as `6a7250f`. The owner ran
+  the item 2 manual checks in `.work/manual-check` (fresh copy under git):
+  both passed. Session 1's "Undo in 2 files" dialog does not exist for
+  extension edits (VS Code puts each one in an undo group); README, report,
+  webview note and finding 5 corrected; VSIX repackaged.

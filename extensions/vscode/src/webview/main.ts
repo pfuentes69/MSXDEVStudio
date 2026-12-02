@@ -359,7 +359,7 @@ function renderMap(snap: Extract<ViewSnapshot, { kind: 'map' }>): HTMLElement[] 
     el('p', {
       className: 'note',
       textContent:
-        'Fork: one WorkspaceEdit changes both files; undoing it from either editor makes VS Code offer "Undo in 2 files" (both) or "Undo this file". ' +
+        'Fork: one WorkspaceEdit changes both files, and one undo from either editor reverts both. If either file changed on its own since, VS Code undoes only the active one. ' +
         'Edit in place changes only the tileset; undo it from the tileset editor.'
     })
   ]

@@ -79,7 +79,7 @@ Live status, evidence and blockers are tracked in [PROGRESS.md](PROGRESS.md);
 the boxes below are only ticked when an item passes in full.
 
 - [x] EDH launches; VSIX installs in a clean profile
-- [ ] Tileset + dependent map share live data; edit/undo/redo/save/reload/external/split behave as documented
+- [x] Tileset + dependent map share live data; edit/undo/redo/save/reload/external/split behave as documented
 - [x] Native Apple Silicon export + compile of a real ROM; ROM boots in openMSX
 - [x] Invalid asset/export and compiler error produce accurate failures; diagnostics navigate
 - [x] Human commands and MCP tools share services; conflicting agent write rejected

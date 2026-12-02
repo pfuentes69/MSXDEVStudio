@@ -17,8 +17,8 @@ is built is in [docs/PLAN.md](docs/PLAN.md).
   of the data. A map and its tileset stay in step while you edit them, also in
   split views and beside the JSON text. Undo, redo, save, revert and changes
   made outside VS Code all work through VS Code's own document handling. A map
-  edit that has to change a tile (a fork) changes both files in one step, so
-  undoing it asks "Undo in 2 files".
+  edit that has to change a tile (a fork) changes both files in one step, and
+  one Cmd+Z undoes it in both.
 - **Build.** Export resources, Build, Rebuild, Clean and Cancel, as commands
   and as tasks of type `msxdevstudio`. Unsaved project files are saved before a
   build. The build fails if a resource fails to export, even when MSXgl itself
@@ -124,8 +124,12 @@ When you run `claude -p` from a script, close its standard input
   work. ROM projects do not need them.
 - **Run does not use MSXgl's `run` step.** It starts the shared openMSX
   session instead, so you and the agent see the same emulator.
-- **Undoing a fork** offers "Undo this file", which can leave a map cell
-  pointing at a tile that no longer exists. The map view marks such cells.
+- **Undoing a fork after changing one of its files.** If the map or the
+  tileset changed on its own after a fork, VS Code warns that it cannot undo
+  the fork in both files and undoes it only in the active one. Undone from the
+  tileset, that can leave map cells pointing at a tile that no longer exists.
+  The map view marks them in red and black; undoing in the map as well clears
+  them.
 - **First edit rewrites the whole file.** Saving adds the default keys a
   demo file leaves out, as a desktop save does. Nothing is lost, but the
   first diff covers the whole file.
