@@ -70,9 +70,12 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
     (`src/webview-vue/documents.ts`), multi-file batches with per-file
     staleness on the host, desktop `markClean`/`watchedResourcesAt`/
     `transaction`. Tests `R2.read`, `R2.twoFiles`, `R2.stale`; 38/38.
-13. **Next: R2 step 2**, the Vue tileset editor (`.tiles.json`), with the
-    tileset store registered through `watchResourceFile`'s contract and the
-    13 M1-B tests ported.
+13. ~~R2 step 2~~ Done 2 December: the desktop tileset editor is the
+    default for `*.tiles.json` (the M1 canvas one stays as an option); 10
+    M1-B tests ported; broken JSON now refused and shown. 48/48.
+14. **Next: R2 step 3**, the desktop map editor with its tileset in another
+    tab: fork and edit-in-place as one undo step, and the host renumbering
+    open maps on a reorder (D9). The remaining M1-B map tests port there.
 
 ## Blockers
 
@@ -226,3 +229,7 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
 - **2026-12-02 (session 2, R2 step 1):** Design approved. Generalized
   bridge and host batch edit; sprite editor moved onto it with no change to
   its tests. Integration 38/38, renderer 406/406, root check clean.
+- **2026-12-02 (session 2, R2 step 2):** Desktop tileset editor in VS Code.
+  Tileset store registered for the bridge; tile session on the undo route;
+  glue split into `common.ts` + one entry per editor. Integration 48/48,
+  renderer 409/409, root check clean.

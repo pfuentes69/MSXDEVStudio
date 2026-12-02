@@ -22,18 +22,18 @@ import TileSidePanel from './TileSidePanel.vue'
 import Icon from '../../components/Icon.vue'
 import { isTypingTarget } from '../../keyboard'
 import {
-  canRedo,
-  canUndo,
   copySelection,
   importImage,
   pasteClipboard,
   pruneTileSessions,
   redo,
+  redoAvailable,
   saveSession,
   setTool,
   tileSession,
   transform,
-  undo
+  undo,
+  undoAvailable
 } from './session'
 
 const tabsStore = useTabsStore()
@@ -171,7 +171,7 @@ watch(
         <button
           type="button"
           title="Undo (Ctrl+Z)"
-          :disabled="!canUndo(session.history)"
+          :disabled="!undoAvailable(session)"
           @click="undo(session)"
         >
           <Icon name="undo" />
@@ -179,7 +179,7 @@ watch(
         <button
           type="button"
           title="Redo (Ctrl+Y)"
-          :disabled="!canRedo(session.history)"
+          :disabled="!redoAvailable(session)"
           @click="redo(session)"
         >
           <Icon name="redo" />

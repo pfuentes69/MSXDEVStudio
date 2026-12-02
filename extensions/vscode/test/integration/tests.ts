@@ -23,7 +23,7 @@ import type { Operation } from '../../src/core/operations'
 import type { ViewSnapshot } from '../../src/core/protocol'
 import type { ExtensionApi } from '../../src/extension'
 import type { View } from '../../src/host/coordinator'
-import { SPRITES_VUE_VIEW_TYPE } from '../../src/host/vue-editors'
+import { SPRITES_VUE_VIEW_TYPE, TILES_VUE_VIEW_TYPE } from '../../src/host/vue-editors'
 import type { VueEditorState } from '../../src/core/vue-protocol'
 import type { SpritesDoc } from '../../../../src/shared/msx/sprite'
 import { parseResource, serializeResource } from '../../../../src/shared/msx/resource'
@@ -617,7 +617,7 @@ export function defineTests(): void {
     it('the sheet-import dialog opens from the sprite list, locked to this file', async () => {
       const state = await vue().nextState(SPRITES, { type: 'test', op: 'openSheetImport' })
       record('R1.sheetDialog', { dialog: state.sheetDialog, unsupported: state.unsupported })
-      assert.ok(state.sheetDialog.open, 'the dialog is showing')
+      assert.ok(state.sheetDialog?.open, 'the dialog is showing')
       assert.ok(state.sheetDialog.destinationLocked && state.sheetDialog.targetLocked, 'both pickers are fixed')
       assert.equal(state.sheetDialog.target, 'res/player.sprites.json')
       assert.deepEqual(state.unsupported, [], 'the dialog asked for nothing the host cannot answer')
@@ -715,5 +715,160 @@ export function defineTests(): void {
       })
     })
 
+  })
+
+  describe('R2 step 2: the desktop tileset editor (ported from M1-B)', () => {
+    let original: string
+    /** The document once the editor has opened it: opening can refresh derived data (below). */
+    let opened: string
+    let first: VueEditorState
+    const vue = (): ExtensionApi['vueEditors'] => api.vueEditors
+    const tiles = (text: string): TilesDoc & { reorderLog?: unknown[] } => JSON.parse(text) as TilesDoc & { reorderLog?: unknown[] }
+    /** Paper at (0,0) of tile 0, which is solid ink in the demo: one real change. */
+    const stroke = (index = 0): Promise<VueEditorState> => vue().nextState(TILES, { type: 'test', op: 'paint', x: 0, y: 0, role: 'bg' }, index)
+    const stateWhere = (test: (state: VueEditorState) => boolean, what: string, index = 0): Promise<VueEditorState> =>
+      until(() => {
+        const state = vue().lastState(TILES, index)
+        return state && test(state) ? state : null
+      }, what, 15000)
+    const ask = async (index = 0): Promise<VueEditorState> => vue().nextState(TILES, { type: 'test', op: 'state' }, index)
+    /**
+     * Reverts, then waits for the editor to show the file again. The desktop's
+     * outside-change path coalesces changes for 80 ms, so a change made right
+     * after a revert would otherwise be what the editor reloads.
+     */
+    const revertAndSettle = async (): Promise<void> => {
+      await revert(TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      await until(async () => (await ask()).text === first.text, 'the editor to show the reverted file')
+    }
+    const replaceAll = async (text: string): Promise<void> => {
+      const edit = new vscode.WorkspaceEdit()
+      edit.replace(TILES, new vscode.Range(doc(TILES).positionAt(0), doc(TILES).positionAt(doc(TILES).getText().length)), text)
+      assert.ok(await vscode.workspace.applyEdit(edit))
+    }
+
+    before(async () => {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+      original = disk(TILES)
+      await focus(TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      first = await stateWhere((state) => !state.loading, 'the tileset editor to load')
+      // Opening refreshes what the tileset copies from other files (an
+      // attached animation's first pose), as the desktop does, and that is an
+      // edit when the file held stale copies. Wait for it to land.
+      opened = doc(TILES).getText()
+    })
+
+    after(async () => {
+      await revert(TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      writeFileSync(TILES.fsPath, original)
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+    })
+
+    it('loads the TextDocument through the tileset store, reorder log and all', () => {
+      assert.equal(first.error, null)
+      assert.equal(first.tiles, tiles(original).count)
+      assert.deepEqual(tiles(first.text).reorderLog, tiles(original).reorderLog, 'the store keeps the sibling key a save must write')
+      record('R2s2.load', { tiles: first.tiles, unsupported: first.unsupported })
+    })
+
+    it('a stroke is one TextDocument edit: dirty in VS Code, nothing written to disk', async () => {
+      const painted = await stroke()
+      assert.notEqual(painted.text, first.text)
+      await until(() => doc(TILES).getText() === painted.text, 'the stroke to reach the TextDocument')
+      assert.equal(doc(TILES).isDirty, true)
+      assert.equal(disk(TILES), original)
+      assert.deepEqual(tiles(doc(TILES).getText()).reorderLog, tiles(original).reorderLog, 'the reorder log survives an edit')
+    })
+
+    it("VS Code's undo and redo drive the editor", async () => {
+      const edited = doc(TILES).getText()
+      await focus(TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      await vscode.commands.executeCommand('undo')
+      await until(() => doc(TILES).getText() === opened, 'undo')
+      // The editor's text is the parsed file, defaults filled in, so it is compared with what it first showed.
+      await stateWhere((state) => state.text === first.text, 'the editor to show the undone tileset')
+      await vscode.commands.executeCommand('redo')
+      await until(() => doc(TILES).getText() === edited, 'redo')
+      await stateWhere((state) => state.text === edited, 'the editor to show the redone tileset')
+    })
+
+    it("the editor's own Undo button is VS Code's undo", async () => {
+      await vue().nextState(TILES, { type: 'test', op: 'undoButton' })
+      await until(() => doc(TILES).getText() === opened, 'the Undo button to undo the stroke')
+    })
+
+    it('a second view of the same tileset (split) follows the first', async () => {
+      await vscode.commands.executeCommand('vscode.openWith', TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.Two)
+      await until(() => vue().viewsOf(TILES) === 2, 'the second view')
+      await stateWhere((state) => !state.loading, 'the second view to load', 1)
+      const painted = await stroke(0)
+      await stateWhere((state) => state.text === painted.text, 'the second view to show the stroke', 1)
+      await vscode.commands.executeCommand('workbench.action.closeEditorsInGroup', vscode.ViewColumn.Two)
+      await revertAndSettle()
+      record('R2s2.split', { converged: true })
+    })
+
+    it('broken JSON from the text editor is shown, and refuses edits until the text is fixed', async () => {
+      await replaceAll('{ "version": 1, "mode": ')
+      const shown = await until(async () => {
+        const state = await ask()
+        return state.fileProblem ? state : null
+      }, 'the editor to say the file does not parse')
+      await stroke()
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      assert.equal(doc(TILES).getText(), '{ "version": 1, "mode": ', 'the typing in progress was not overwritten')
+      const refused = (await ask()).lastRefusal ?? ''
+      assert.match(refused, /not valid JSON/)
+      await replaceAll(opened)
+      await until(async () => {
+        const state = await ask()
+        return !state.fileProblem && state.text === first.text
+      }, 'the editor to reload the fixed text')
+      await revertAndSettle()
+      record('R2s2.invalidJson', { problem: shown.fileProblem, refused })
+    })
+
+    it("the editor's own Save writes the TextDocument, reorder log included", async () => {
+      const painted = await stroke()
+      await until(() => doc(TILES).getText() === painted.text, 'the stroke')
+      await vue().nextState(TILES, { type: 'test', op: 'save' })
+      await until(() => !doc(TILES).isDirty, 'the save')
+      assert.equal(disk(TILES), doc(TILES).getText())
+      assert.deepEqual(tiles(disk(TILES)).reorderLog, tiles(original).reorderLog)
+      writeFileSync(TILES.fsPath, original)
+      await until(() => doc(TILES).getText() === original, 'the restored file to reload')
+    })
+
+    it('a change on disk to a clean document reloads the editor', async () => {
+      const outside = { ...tiles(original), count: tiles(original).count - 1 }
+      outside.tiles = outside.tiles.slice(0, outside.count)
+      const text = `${JSON.stringify(outside, null, 2)}\n`
+      writeFileSync(TILES.fsPath, text)
+      await until(() => doc(TILES).getText() === text, 'VS Code to reload the file')
+      await stateWhere((state) => state.tiles === outside.count, 'the editor to show the file as changed on disk')
+      writeFileSync(TILES.fsPath, original)
+      await until(() => doc(TILES).getText() === original, 'the restored file')
+      await stateWhere((state) => state.tiles === tiles(original).count, 'the editor to show it restored')
+    })
+
+    it('a change on disk to a dirty document leaves the unsaved edit in place', async () => {
+      const painted = await stroke()
+      await until(() => doc(TILES).getText() === painted.text && doc(TILES).isDirty, 'an unsaved stroke')
+      const outside = `${original}\n`
+      writeFileSync(TILES.fsPath, outside)
+      await new Promise((resolve) => setTimeout(resolve, 2000))
+      assert.equal(doc(TILES).getText(), painted.text, 'VS Code keeps the unsaved edit')
+      assert.equal(vue().lastState(TILES)?.text, painted.text, 'and so does the editor')
+      writeFileSync(TILES.fsPath, original)
+      await revertAndSettle()
+    })
+
+    it('closing and reopening shows what was saved', async () => {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+      await until(() => vue().viewsOf(TILES) === 0, 'the editor to close')
+      await focus(TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      const reopened = await stateWhere((state) => !state.loading, 'the editor to reopen')
+      assert.equal(reopened.text, first.text)
+    })
   })
 }

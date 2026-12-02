@@ -34,7 +34,7 @@ export type HostToVue =
   | { type: 'response'; id: number; ok: true; value: unknown }
   | { type: 'response'; id: number; ok: false; error: string }
   /** Test hooks (integration tests only): act on the editor's own session. */
-  | { type: 'test'; op: 'paint'; x: number; y: number }
+  | { type: 'test'; op: 'paint'; x: number; y: number; role?: 'fg' | 'bg' }
   | { type: 'test'; op: 'state' }
   /** The editor's own save (`saveSession`), as its Save button runs it. */
   | { type: 'test'; op: 'save' }
@@ -84,15 +84,20 @@ export interface VueEditorState {
   error: string | null
   /** The editor's own document, serialized: what it would write. */
   text: string
-  sprites: number
+  /** The sprite editor: characters in the sheet. */
+  sprites?: number
+  /** The tileset editor: tiles in the set. */
+  tiles?: number
   /** Channels the editor called that nothing answered, in order of first use. */
   unsupported: string[]
+  /** Why the editor's own file cannot be shown as it stands (its text does not parse), or null. */
+  fileProblem?: string | null
   /** The last refusal the host sent, if any. */
   lastRefusal?: string
   /** What the last `readOther` test read. */
   readOther?: { ok: boolean; text?: string; error?: string }
   /** Whether the sheet-import dialog is showing, and locked to this file. */
-  sheetDialog: { open: boolean; destinationLocked: boolean; targetLocked: boolean; target: string }
+  sheetDialog?: { open: boolean; destinationLocked: boolean; targetLocked: boolean; target: string }
   /** The last `sheetImport` test's outcome line. */
   sheetImport?: { status: string; failed: boolean }
   /** The last `imageImport` test's outcome. */

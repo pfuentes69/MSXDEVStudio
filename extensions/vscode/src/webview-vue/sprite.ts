@@ -1,71 +1,23 @@
 /**
- * The desktop app's own sprite editor (`SpriteEditorTab.vue`, its session, its
- * Pinia stores) mounted unchanged in a VS Code webview (R1 spike, R2 design).
- *
- * Nothing in the desktop editor knows it is here. The glue is three things:
- * `window.api` (documents.ts), one open tab in the real `tabsStore` naming the
- * file, and a Pinia `$onAction` hook that reports each document an editor
- * marks dirty (`tabsStore.setDirty(path, true)`) to the document bridge, which
- * sends everything one task changed as one edit.
+ * The desktop's sprite editor (`SpriteEditorTab.vue`) for `*.sprites.json`,
+ * mounted unchanged through `common.ts`, with the sheet-import dialog the
+ * desktop renders in App.vue (locked to this file) and the integration tests'
+ * hooks.
  */
 
-import '../../../../src/renderer/src/theme.css'
-import '../../../../src/renderer/src/icons.css'
-import './vscode-theme.css'
-import { createApp, defineAsyncComponent, effectScope, h, watch } from 'vue'
-import { createPinia } from 'pinia'
+import { defineAsyncComponent, effectScope, h, watch } from 'vue'
 import { serializeResource } from '../../../../src/shared/msx/resource'
 import { paintLine, updateLayer } from '../../../../src/shared/sprite-editor'
-import { useTabsStore } from '../../../../src/renderer/src/stores/tabsStore'
-import { useProjectStore } from '../../../../src/renderer/src/stores/projectStore'
 import { useResourcesStore } from '../../../../src/renderer/src/stores/resourcesStore'
 import { MSX1_PALETTE_RGB } from '../../../../src/shared/msx/palette'
 import SpriteEditorTab from '../../../../src/renderer/src/editors/sprite/SpriteEditorTab.vue'
 import { commit, doc, redo, saveSession, spriteSession, undo, type SpriteSession } from '../../../../src/renderer/src/editors/sprite/session'
-import { setUndoRoute } from '../../../../src/renderer/src/editors/undo-route'
 import { useImageImport } from '../../../../src/renderer/src/composables/useImageImport'
-import quantizeWorkerUrl from '../../../../src/renderer/src/workers/quantize.worker.ts?worker&url'
 import type { HostToVue, VueEditorState } from '../core/vue-protocol'
-import { installDocuments, lastRefusalReason, noteDirty, post, unsupportedChannels } from './documents'
+import { commonState, mountEditor, post } from './common'
 
 function serialized(session: SpriteSession): string {
   return serializeResource({ kind: 'sprites', doc: doc(session) })
-}
-
-/**
- * Lets the desktop start its workers from the extension's files.
- *
- * The desktop starts its image quantizer with
- * `new Worker(new URL('…quantize.worker.ts', import.meta.url))`. In a webview
- * that URL is on the resource origin (`https://file+.vscode-resource…`), not
- * the page's (`vscode-webview://…`), and the browser refuses a cross-origin
- * worker script (SecurityError), which broke both import dialogs as they
- * opened. A `blob:` worker is same-origin, but it cannot import the script
- * either: only the page's own requests are answered by VS Code's resource
- * loader. So the page fetches each worker script once, up front, and the
- * `Worker` it hands the desktop swaps that URL for a blob of the same text.
- * The worker bundles are self-contained (no imports of their own), which is
- * what makes their text enough.
- *
- * A worker the desktop adds later must be listed in WORKER_URLS; the image
- * import test fails if the quantizer's is missing.
- */
-const WORKER_URLS = [quantizeWorkerUrl]
-
-async function allowResourceWorkers(): Promise<void> {
-  const blobs = new Map<string, string>()
-  for (const url of WORKER_URLS) {
-    const href = new URL(url, import.meta.url).href
-    const text = await (await fetch(href)).text()
-    blobs.set(href, URL.createObjectURL(new Blob([text], { type: 'text/javascript' })))
-  }
-  const NativeWorker = window.Worker
-  class ResourceWorker extends NativeWorker {
-    constructor(url: string | URL, options?: WorkerOptions) {
-      super(blobs.get(new URL(String(url), location.href).href) ?? url, options)
-    }
-  }
-  window.Worker = ResourceWorker
 }
 
 let imageImport: VueEditorState['imageImport']
@@ -110,7 +62,7 @@ let readOther: VueEditorState['readOther']
  */
 const SheetImportDialog = defineAsyncComponent(() => import('../../../../src/renderer/src/components/SheetImportDialog.vue'))
 
-function sheetDialog(): VueEditorState['sheetDialog'] {
+function sheetDialog(): NonNullable<VueEditorState['sheetDialog']> {
   const selects = [...document.querySelectorAll<HTMLSelectElement>('select')]
   // The dialog's two pickers are the selects bound to the destination and the file.
   const destination = selects.find((select) => [...select.options].some((option) => option.value === 'sprites'))
@@ -151,100 +103,33 @@ async function probeSheetImport(path: string): Promise<VueEditorState['sheetImpo
 
 function stateOf(session: SpriteSession): VueEditorState {
   return {
+    ...commonState(),
     loading: session.loading,
     error: session.error,
     text: serialized(session),
     sprites: doc(session).sprites.length,
-    unsupported: unsupportedChannels(),
-    lastRefusal: lastRefusalReason(),
     readOther,
     sheetDialog: sheetDialog(),
     sheetImport,
-    imageImport,
-    colors: colors()
+    imageImport
   }
-}
-
-function colors(): VueEditorState['colors'] {
-  const style = getComputedStyle(document.documentElement)
-  const value = (name: string): string => style.getPropertyValue(name).trim()
-  return {
-    text: value('--color-text'),
-    vscodeForeground: value('--vscode-foreground'),
-    accent: value('--color-accent'),
-    vscodeButton: value('--vscode-button-background'),
-    theme: document.documentElement.dataset.theme ?? ''
-  }
-}
-
-/**
- * Colours come from the user's VS Code theme (vscode-theme.css). This only
- * tells the desktop's stylesheet which kind of theme it is, for what the
- * variables don't cover: `color-scheme` (scrollbars, native form controls).
- */
-function followVsCodeTheme(): void {
-  const apply = (): void => {
-    const light = document.body.classList.contains('vscode-light') || document.body.classList.contains('vscode-high-contrast-light')
-    document.documentElement.dataset.theme = light ? 'light' : 'dark'
-  }
-  apply()
-  new MutationObserver(apply).observe(document.body, { attributes: true, attributeFilter: ['class'] })
-}
-
-/**
- * The editor's Undo and Redo are VS Code's: the history lives on the
- * TextDocument, so the session's own would only hand VS Code a new edit.
- *
- * Its keyboard handler is the exception. VS Code receives the same keystroke
- * from the webview and undoes through its own keybinding, so a Ctrl+Z the
- * editor also heard must not undo a second time. A capture-phase listener
- * marks such a keystroke for the length of its dispatch; the buttons are
- * clicks and are never marked.
- */
-function routeUndoToVsCode(): void {
-  let keystroke = false
-  window.addEventListener(
-    'keydown',
-    (event) => {
-      const key = event.key.toLowerCase()
-      if (!(event.ctrlKey || event.metaKey) || (key !== 'z' && key !== 'y')) return
-      keystroke = true
-      setTimeout(() => (keystroke = false), 0)
-    },
-    { capture: true }
-  )
-  setUndoRoute({
-    undo: () => {
-      if (!keystroke) post({ type: 'undo' })
-    },
-    redo: () => {
-      if (!keystroke) post({ type: 'redo' })
-    },
-    // VS Code does not say whether a document has anything to undo; an undo
-    // with nothing to undo does nothing, so the buttons stay enabled.
-    canUndo: () => true,
-    canRedo: () => true
-  })
 }
 
 async function main(): Promise<void> {
   let session: SpriteSession | null = null
-  followVsCodeTheme()
-  routeUndoToVsCode()
-  await allowResourceWorkers()
 
-  const init = await installDocuments(async (message: HostToVue) => {
-    if (message.type !== 'test' || !session) return
+  const onTest = async (message: Extract<HostToVue, { type: 'test' }>): Promise<void> => {
+    if (!session) return
     if (message.op === 'save') await saveSession(session)
     if (message.op === 'undoButton') undo(session)
     if (message.op === 'redoButton') redo(session)
     if (message.op === 'imageImport') imageImport = await probeImageImport()
     if (message.op === 'openSheetImport') {
       // What the sprite list's "Import sheet" button does.
-      useResourcesStore().sheetImport = { destination: 'sprites', target: init.path }
+      useResourcesStore().sheetImport = { destination: 'sprites', target: session.path }
       for (let i = 0; i < 20 && !sheetDialog().open; i++) await new Promise((r) => setTimeout(r, 50))
     }
-    if (message.op === 'sheetImport') sheetImport = await probeSheetImport(init.path)
+    if (message.op === 'sheetImport') sheetImport = await probeSheetImport(session.path)
     if (message.op === 'ctrlZ') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))
     if (message.op === 'readOther') {
       try {
@@ -266,44 +151,21 @@ async function main(): Promise<void> {
     }
     if (message.op === 'writeOther') void window.api.invoke('fs:write', { path: message.path, content: message.text })
     post({ type: 'state', state: stateOf(session) })
-  })
+  }
 
-  const pinia = createPinia()
   // The editor, and the one App-level dialog it opens: the sheet import, which
   // the desktop renders in App.vue. Locked to this file — the webview holds
-  // only this document, so an import into any other would be lost.
-  const app = createApp({
-    render: () => {
+  // only this document's editor, so an import into another would be lost.
+  const { init, app } = await mountEditor({
+    component: SpriteEditorTab,
+    extension: 'sprites.json',
+    onTest,
+    extra: (pinia, init) => () => {
       const resources = useResourcesStore(pinia)
-      const request = resources.sheetImport
-      return h('div', { class: 'vue-host' }, [
-        h(SpriteEditorTab),
-        request
-          ? h(SheetImportDialog, {
-              destination: 'sprites',
-              target: init.path,
-              locked: true,
-              onClose: () => (resources.sheetImport = null)
-            })
-          : null
-      ])
+      return resources.sheetImport
+        ? h(SheetImportDialog, { destination: 'sprites', target: init.path, locked: true, onClose: () => (resources.sheetImport = null) })
+        : null
     }
-  })
-  app.use(pinia)
-  useProjectStore(pinia).open = init.project
-
-  const tabs = useTabsStore(pinia)
-  tabs.open({ id: init.path, title: init.title, extension: 'sprites.json', filePath: init.path, dirty: false, closable: true })
-
-  // Each commit, undo or redo in any editor session — or the tileset store —
-  // marks its document dirty; that is the moment the document becomes its
-  // TextDocument's next text. The bridge serializes it through what the
-  // session registered (`watchResourceFile`), sends every file the task
-  // changed as one edit, and marks each clean: its unsaved state is VS Code's
-  // now, and a clean session is what lets the next outside change reload it.
-  tabs.$onAction(({ name, args, after }) => {
-    if (name !== 'setDirty' || args[1] !== true) return
-    after(() => noteDirty(args[0] as string))
   })
 
   session = spriteSession(init.path)

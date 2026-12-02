@@ -46,7 +46,11 @@ export default defineConfig({
     cssCodeSplit: false,
     target: 'es2022',
     rollupOptions: {
-      input: { sprite: resolve(__dirname, 'src/webview-vue/sprite.ts') },
+      // One entry per editor; what they share (Vue, Pinia, the stores) lands in chunks/.
+      input: {
+        sprite: resolve(__dirname, 'src/webview-vue/sprite.ts'),
+        tiles: resolve(__dirname, 'src/webview-vue/tiles.ts')
+      },
       output: {
         format: 'es',
         entryFileNames: '[name].js',

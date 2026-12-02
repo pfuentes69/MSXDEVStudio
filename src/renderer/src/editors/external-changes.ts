@@ -156,10 +156,23 @@ export function watchedResourcesAt(path: string): WatchedResource[] {
  * sibling keys and all — otherwise the editor's own save reads back as an
  * outside edit and reloads over the user's work.
  */
-export function watchResourceFile(path: string, resource: WatchedResource): () => void {
+/**
+ * Lists `resource` in `watchedResourcesAt` without watching the file for it —
+ * for a holder that already watches it its own way (the tileset store's
+ * `adopt`). Returns the unregister.
+ */
+export function registerWatchedResource(path: string, resource: WatchedResource): () => void {
   const held = resources.get(path) ?? new Set<WatchedResource>()
   held.add(resource)
   resources.set(path, held)
+  return () => {
+    held.delete(resource)
+    if (!held.size) resources.delete(path)
+  }
+}
+
+export function watchResourceFile(path: string, resource: WatchedResource): () => void {
+  const unregister = registerWatchedResource(path, resource)
   const stop = watchExternalEdits(`resource:${path}`, path, ({ text }) => {
     // Our own save, arriving back through the watcher.
     if (resource.serialize() === text) return true
@@ -172,8 +185,7 @@ export function watchResourceFile(path: string, resource: WatchedResource): () =
   })
   return () => {
     stop()
-    held.delete(resource)
-    if (!held.size) resources.delete(path)
+    unregister()
   }
 }
 

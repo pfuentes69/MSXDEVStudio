@@ -12,14 +12,15 @@ is built is in [docs/PLAN.md](docs/PLAN.md).
 
 ## What it does
 
-- **Editors.** `*.tiles.json` and `*.map.json` open in custom
-  editors (MSX Tileset / MSX Map), and sprite sheets in the desktop app's own
-  sprite editor (MSX Sprites). The VS Code text document is the only copy
-  of the data. A map and its tileset stay in step while you edit them, also in
-  split views and beside the JSON text. Undo, redo, save, revert and changes
-  made outside VS Code all work through VS Code's own document handling. A map
-  edit that has to change a tile (a fork) changes both files in one step, and
-  one Cmd+Z undoes it in both.
+- **Editors.** Sprite sheets (`*.sprites.json`) and tilesets (`*.tiles.json`)
+  open in the desktop app's own editors (MSX Sprites / MSX Tileset). Maps
+  (`*.map.json`) open in a simpler canvas editor (MSX Map), and the M1 canvas
+  tileset editor is still available under Reopen Editor With…. The VS Code
+  text document is the only copy of the data. Edits reach every view of a
+  file, also in split views and beside the JSON text. Undo, redo, save,
+  revert and changes made outside VS Code all work through VS Code's own
+  document handling, and a change that touches several files is one undo
+  step.
 - **Build.** Export resources, Build, Rebuild, Clean and Cancel, as commands
   and as tasks of type `msxdevstudio`. Unsaved project files are saved before a
   build. The build fails if a resource fails to export, even when MSXgl itself
@@ -117,12 +118,14 @@ When you run `claude -p` from a script, close its standard input
 
 ## Limitations
 
-- **Three editors.** Tilesets and maps are simple canvas views over the
-  shared logic. Sprites (`*.sprites.json`) open in the desktop app's own Vue
-  sprite editor, an experiment (R1 spike, [docs/R1-VUE-SPIKE.md](docs/R1-VUE-SPIKE.md)).
-  Its toolbar Undo/Redo are VS Code's undo and redo, and are always enabled.
-  Its image import works, and the sprite list's sheet import imports into
-  the open file only (the desktop's can pick any file). Screens, meta-tiles, worlds and music
+- **Three editors so far.** The desktop's sprite and tileset editors
+  ([docs/R1-VUE-SPIKE.md](docs/R1-VUE-SPIKE.md),
+  [docs/R2-CROSS-FILE-DESIGN.md](docs/R2-CROSS-FILE-DESIGN.md)), and the M1
+  canvas map editor. Their toolbar Undo/Redo are VS Code's undo and redo, and
+  are always enabled. The sprite list's sheet import imports into the open
+  file only (the desktop's can pick any file). While a file's JSON text does
+  not parse, its editor shows the last valid version, says so, and changes
+  nothing. Screens, meta-tiles, worlds and music open as JSON text. Screens, meta-tiles, worlds and music
   open as JSON text.
 - **macOS needs native tools.** See Requirements. On macOS, `imgRules`
   (MSXimg), DSK targets (msxtar) and the generated `build.sh` launchers do not

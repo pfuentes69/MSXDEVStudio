@@ -26,13 +26,13 @@
     "customEditors": [
       {
         "viewType": "msxdevstudio.tileset",
-        "displayName": "MSX Tileset (prototype)",
+        "displayName": "MSX Tileset (M1 canvas prototype)",
         "selector": [
           {
             "filenamePattern": "*.tiles.json"
           }
         ],
-        "priority": "default"
+        "priority": "option"
       },
       {
         "viewType": "msxdevstudio.map",
@@ -46,10 +46,20 @@
       },
       {
         "viewType": "msxdevstudio.spritesVue",
-        "displayName": "MSX Sprites (desktop editor, R1 spike)",
+        "displayName": "MSX Sprites (desktop editor)",
         "selector": [
           {
             "filenamePattern": "*.sprites.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.tilesVue",
+        "displayName": "MSX Tileset (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.tiles.json"
           }
         ],
         "priority": "default"

@@ -2,7 +2,7 @@
 
 Status: **approved by the owner on 2 December 2026**, including open
 questions 1, 2 and 5 below. Follows [R1-VUE-SPIKE.md](R1-VUE-SPIKE.md)
-section 6. **Step 1 done** (section 8); step 2 next.
+section 6. **Steps 1 and 2 done** (section 8); step 3 next.
 
 ## 1. The problem
 
@@ -251,3 +251,42 @@ disproven on the hardest pair of editors.
   implemented, but no test exercises it until step 4's unlocked sheet import.
   The `transaction` hold is tested on the desktop side only, until meta
   removal uses it in step 4.
+
+### Step 2: the desktop tileset editor (done 2 December)
+
+- **Desktop**, no behaviour change (renderer tests 409/409):
+  - The tileset store registers each document it holds for the bridge
+    (`registerWatchedResource`, new in `external-changes.ts`, which lists a
+    document without watching the file a second time). Its serialization,
+    reorder log included, moved out of `save` into `serialize(path)`, and it
+    gained `markClean(path)`.
+  - The tile session adopts the undo route: `undo`/`redo` check it first,
+    and the tab's buttons read the new `undoAvailable`/`redoAvailable`.
+    Under VS Code the reorder-inverse (`unmap`) path is therefore unused, as
+    D11 said.
+  - Unit tests for each.
+- **Webview.** The glue was split into `common.ts` (theme, undo route,
+  workers, mounting, the commit hook) and one entry per editor (`sprite.ts`,
+  `tiles.ts`). Vite builds both entries, with what they share in `chunks/`.
+- **Host.** One provider per editor. **The Vue tileset editor is now the
+  default for `*.tiles.json`**; the M1 canvas one is still available under
+  Reopen Editor With….
+- **Found while porting the tests:**
+  - **Broken JSON.** The M1 coordinator refused operations on a document
+    whose text did not parse. The bridge would instead have accepted the
+    editor's next stroke and overwritten text being typed. Now the host
+    refuses an edit to a file whose current text is not valid JSON, and the
+    webview shows a banner while its own file does not parse (`fileProblem`).
+  - **Opening edits nothing.** The editor's text differs from the demo file
+    only by the `metas` key the normalizer fills in (M1 finding 3). The
+    document changes only at the first edit.
+  - **Reloads are coalesced.** The desktop's outside-change path waits 80 ms
+    for more changes, so a change arriving within 80 ms of another is what
+    the editor loads. That is harmless, but tests must wait for the reload
+    before acting.
+- **Tests.** 10 integration tests (group "R2 step 2"), ported from M1-B: load
+  (reorder log kept), a stroke is one edit, VS Code undo/redo, the Undo
+  button, a split view, broken JSON, the editor's Save (log kept on disk), a
+  disk change to a clean document, a disk change to a dirty one, and close
+  and reopen. 48/48 overall. The three M1-B tests that need a map (render a
+  map from its tileset, fork, split undo) and edit-in-place move to step 3.

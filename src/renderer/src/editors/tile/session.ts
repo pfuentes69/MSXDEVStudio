@@ -102,6 +102,7 @@ import {
 } from '../../../../shared/tile-editor'
 import { useTabsStore } from '../../stores/tabsStore'
 import { useTilesetStore } from '../../stores/tilesetStore'
+import { undoRoute } from '../undo-route'
 
 /** A conflict waiting on the popover's answer, plus what still has to be painted after it. */
 export interface PendingConflict {
@@ -1562,7 +1563,15 @@ function publishRemap(session: TileSession, mapping: number[], bank?: number): v
 
 // ── undo/redo ───────────────────────────────────────────────────────────────
 
+/**
+ * The tab's own Undo (button and keyboard). A host that owns the history takes
+ * it instead (`undo-route.ts`): there one gesture is one undo step across every
+ * file it changed, so a reorder's undo reverts the maps it renumbered in the
+ * same step, and the inverse mapping below is not needed.
+ */
 export function undo(session: TileSession): void {
+  const route = undoRoute()
+  if (route) return route.undo(session.path)
   if (!canUndo(session.history)) return
   // Undoing a reorder has to renumber maps back, so the seam gets the inverse mapping.
   const leaving = session.history.entries[session.history.index]
@@ -1572,6 +1581,8 @@ export function undo(session: TileSession): void {
 }
 
 export function redo(session: TileSession): void {
+  const route = undoRoute()
+  if (route) return route.redo(session.path)
   if (!canRedo(session.history)) return
   session.history = redoHistory(session.history)
   const entered = session.history.entries[session.history.index]
@@ -1593,3 +1604,12 @@ function applyHistory(session: TileSession): void {
 }
 
 export { canRedo, canUndo }
+
+/** Whether the tab's Undo button is enabled: the session's history, or the route's answer. */
+export function undoAvailable(session: TileSession): boolean {
+  return undoRoute()?.canUndo(session.path) ?? canUndo(session.history)
+}
+
+export function redoAvailable(session: TileSession): boolean {
+  return undoRoute()?.canRedo(session.path) ?? canRedo(session.history)
+}

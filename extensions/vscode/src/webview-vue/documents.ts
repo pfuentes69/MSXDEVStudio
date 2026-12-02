@@ -21,6 +21,7 @@
  * refuses the rest by name; refused channels are recorded.
  */
 
+import { ref } from 'vue'
 import type { FsChangeEvent, IpcApi, IpcEvents, WindowApi } from '../../../../src/shared/ipc'
 import { watchedResourcesAt } from '../../../../src/renderer/src/editors/external-changes'
 import { setTransactionHook } from '../../../../src/renderer/src/editors/transaction'
@@ -53,6 +54,22 @@ const unregistered = new Set<string>()
 const pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>()
 let nextId = 1
 const changeListeners = new Set<(event: FsChangeEvent) => void>()
+
+/**
+ * Why the editor's own file cannot be shown as it now stands: its text does
+ * not parse (someone is typing in the JSON editor). The editor keeps showing
+ * the last good document, and the host refuses edits until the text parses.
+ */
+export const ownFileProblem = ref<string | null>(null)
+
+function checkOwnText(text: string): void {
+  try {
+    JSON.parse(text)
+    ownFileProblem.value = null
+  } catch (error) {
+    ownFileProblem.value = `The file is not valid JSON (${error instanceof Error ? error.message : String(error)}). Fix it in the text editor; this editor shows the last valid version and changes nothing until then.`
+  }
+}
 
 export function unsupportedChannels(): string[] {
   return [...unsupported]
@@ -176,10 +193,12 @@ export function installDocuments(onMessage: (message: HostToVue) => void): Promi
         case 'init':
           ownPath = message.path
           held.set(message.path, { text: message.text, seq: message.seq })
+          checkOwnText(message.text)
           resolve(message)
           return
         case 'changed':
           held.set(message.path, { text: message.text, seq: message.seq })
+          if (message.path === ownPath) checkOwnText(message.text)
           for (const listener of changeListeners) listener({ type: 'change', path: message.path })
           return
         case 'refused':

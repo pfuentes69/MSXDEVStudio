@@ -29,6 +29,13 @@ import type { BuildController } from './build'
 import type { ProjectService } from './project'
 
 export const SPRITES_VUE_VIEW_TYPE = 'msxdevstudio.spritesVue'
+export const TILES_VUE_VIEW_TYPE = 'msxdevstudio.tilesVue'
+
+/** Each desktop editor this host serves: its view type and the webview entry (`dist/vue/<entry>.js`). */
+const EDITORS = [
+  { viewType: SPRITES_VUE_VIEW_TYPE, entry: 'sprite' },
+  { viewType: TILES_VUE_VIEW_TYPE, entry: 'tiles' }
+] as const
 
 interface Attached {
   document: vscode.TextDocument
@@ -43,7 +50,7 @@ interface Attached {
   stateWaiters: ((state: VueEditorState) => void)[]
 }
 
-export class VueEditorHost implements vscode.CustomTextEditorProvider, vscode.Disposable {
+export class VueEditorHost implements vscode.Disposable {
   private readonly attached = new Set<Attached>()
   private readonly subscriptions: vscode.Disposable[] = []
 
@@ -64,35 +71,44 @@ export class VueEditorHost implements vscode.CustomTextEditorProvider, vscode.Di
     for (const subscription of this.subscriptions) subscription.dispose()
   }
 
-  resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): void {
-    this.log(`Vue editor: opened ${document.uri.fsPath}`)
+  /** The custom editor provider for one desktop editor. */
+  provider(entry: string): vscode.CustomTextEditorProvider {
+    return { resolveCustomTextEditor: (document, panel) => this.resolve(document, panel, entry) }
+  }
+
+  private resolve(document: vscode.TextDocument, panel: vscode.WebviewPanel, entry: string): void {
+    this.log(`Vue editor (${entry}): opened ${document.uri.fsPath}`)
     const root = vscode.Uri.joinPath(this.extensionUri, 'dist', 'vue')
     panel.webview.options = { enableScripts: true, localResourceRoots: [root] }
-    panel.webview.html = pageHtml(panel.webview, root)
-    const entry: Attached = { document, panel, known: new Map(), state: null, stateWaiters: [] }
-    this.attached.add(entry)
-    panel.onDidDispose(() => this.attached.delete(entry))
-    panel.webview.onDidReceiveMessage((message: VueToHost) => void this.received(entry, message))
+    panel.webview.html = pageHtml(panel.webview, root, entry)
+    const view: Attached = { document, panel, known: new Map(), state: null, stateWaiters: [] }
+    this.attached.add(view)
+    panel.onDidDispose(() => this.attached.delete(view))
+    panel.webview.onDidReceiveMessage((message: VueToHost) => void this.received(view, message))
   }
 
   // ── test hooks ──────────────────────────────────────────────────────────
 
-  /** The views showing `uri`. */
-  viewsOf(uri: vscode.Uri): number {
-    return [...this.attached].filter((entry) => entry.document.uri.toString() === uri.toString()).length
+  private views(uri: vscode.Uri): Attached[] {
+    return [...this.attached].filter((entry) => entry.document.uri.toString() === uri.toString())
   }
 
-  /** The next state a view of `uri` reports, after posting `message` to it (if given). */
-  nextState(uri: vscode.Uri, message?: HostToVue): Promise<VueEditorState> {
-    const entry = [...this.attached].find((candidate) => candidate.document.uri.toString() === uri.toString())
-    if (!entry) return Promise.reject(new Error(`No Vue editor shows ${uri.toString()}`))
+  /** How many views show `uri` (a split view is two). */
+  viewsOf(uri: vscode.Uri): number {
+    return this.views(uri).length
+  }
+
+  /** The next state view `index` of `uri` reports, after posting `message` to it (if given). */
+  nextState(uri: vscode.Uri, message?: HostToVue, index = 0): Promise<VueEditorState> {
+    const entry = this.views(uri)[index]
+    if (!entry) return Promise.reject(new Error(`No Vue editor view ${index} shows ${uri.toString()}`))
     const next = new Promise<VueEditorState>((resolve) => entry.stateWaiters.push(resolve))
     if (message) void entry.panel.webview.postMessage(message)
     return next
   }
 
-  lastState(uri: vscode.Uri): VueEditorState | null {
-    return [...this.attached].find((entry) => entry.document.uri.toString() === uri.toString())?.state ?? null
+  lastState(uri: vscode.Uri, index = 0): VueEditorState | null {
+    return this.views(uri)[index]?.state ?? null
   }
 
   // ── messages ────────────────────────────────────────────────────────────
@@ -214,6 +230,13 @@ export class VueEditorHost implements vscode.CustomTextEditorProvider, vscode.Di
       return !held || held.seq !== file.base || held.text !== current
     })
     if (stale.length) return this.refuse(entry, files, `${stale.map((file) => file.path).join(', ')} changed since this editor read ${stale.length === 1 ? 'it' : 'them'}`)
+    // Text that does not parse is someone typing in the JSON editor: an edit
+    // made from the last good document would throw their typing away.
+    const broken = files.filter((file) => {
+      const current = this.currentText(this.uriOf(file.path))
+      return current !== null && !parsesAsJson(current)
+    })
+    if (broken.length) return this.refuse(entry, files, `${broken.map((file) => file.path).join(', ')} is not valid JSON; fix the text first`)
 
     const edit = new vscode.WorkspaceEdit()
     const before = new Map(entry.known)
@@ -306,16 +329,27 @@ export class VueEditorHost implements vscode.CustomTextEditorProvider, vscode.Di
 }
 
 export function registerVueEditors(context: vscode.ExtensionContext, host: VueEditorHost): void {
-  context.subscriptions.push(
-    host,
-    vscode.window.registerCustomEditorProvider(SPRITES_VUE_VIEW_TYPE, host, {
-      webviewOptions: { retainContextWhenHidden: false },
-      supportsMultipleEditorsPerDocument: true
-    })
-  )
+  context.subscriptions.push(host)
+  for (const { viewType, entry } of EDITORS) {
+    context.subscriptions.push(
+      vscode.window.registerCustomEditorProvider(viewType, host.provider(entry), {
+        webviewOptions: { retainContextWhenHidden: false },
+        supportsMultipleEditorsPerDocument: true
+      })
+    )
+  }
 }
 
-function pageHtml(webview: vscode.Webview, root: vscode.Uri): string {
+function parsesAsJson(text: string): boolean {
+  try {
+    JSON.parse(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function pageHtml(webview: vscode.Webview, root: vscode.Uri, entry: string): string {
   const nonce = randomBytes(16).toString('base64')
   const source = webview.cspSource
   // Vue binds `style` attributes (canvas sizes, swatch colours): style-src
@@ -325,7 +359,7 @@ function pageHtml(webview: vscode.Webview, root: vscode.Uri): string {
     `img-src ${source} data: blob:`,
     `style-src ${source} 'unsafe-inline'`,
     `font-src ${source}`,
-    // The page fetches its worker scripts once and starts them from blobs (see webview-vue/sprite.ts).
+    // The page fetches its worker scripts once and starts them from blobs (see webview-vue/common.ts).
     `connect-src ${source}`,
     `script-src 'nonce-${nonce}' ${source}`,
     `worker-src ${source} blob:`
@@ -344,7 +378,7 @@ function pageHtml(webview: vscode.Webview, root: vscode.Uri): string {
 </head>
 <body>
 <div id="app"></div>
-<script type="module" nonce="${nonce}" src="${asset('sprite.js')}"></script>
+<script type="module" nonce="${nonce}" src="${asset(`${entry}.js`)}"></script>
 </body>
 </html>`
 }
