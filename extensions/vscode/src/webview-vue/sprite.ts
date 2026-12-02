@@ -11,11 +11,14 @@
 import '../../../../src/renderer/src/theme.css'
 import '../../../../src/renderer/src/icons.css'
 import './vscode-theme.css'
-import { createApp, effectScope, h, watch } from 'vue'
+import { createApp, defineAsyncComponent, effectScope, h, watch } from 'vue'
 import { createPinia } from 'pinia'
 import { serializeResource } from '../../../../src/shared/msx/resource'
 import { paintLine, updateLayer } from '../../../../src/shared/sprite-editor'
 import { useTabsStore } from '../../../../src/renderer/src/stores/tabsStore'
+import { useProjectStore } from '../../../../src/renderer/src/stores/projectStore'
+import { useResourcesStore } from '../../../../src/renderer/src/stores/resourcesStore'
+import { MSX1_PALETTE_RGB } from '../../../../src/shared/msx/palette'
 import SpriteEditorTab from '../../../../src/renderer/src/editors/sprite/SpriteEditorTab.vue'
 import { commit, doc, redo, saveSession, spriteSession, undo, type SpriteSession } from '../../../../src/renderer/src/editors/sprite/session'
 import { setUndoRoute } from '../../../../src/renderer/src/editors/undo-route'
@@ -96,6 +99,54 @@ async function probeImageImport(): Promise<VueEditorState['imageImport']> {
   }
 }
 
+let sheetImport: VueEditorState['sheetImport']
+
+/**
+ * Loaded on demand: the dialog imports into every kind of resource, so it
+ * brings every editor's session along (~320 KB), and most sessions never
+ * open it.
+ */
+const SheetImportDialog = defineAsyncComponent(() => import('../../../../src/renderer/src/components/SheetImportDialog.vue'))
+
+function sheetDialog(): VueEditorState['sheetDialog'] {
+  const selects = [...document.querySelectorAll<HTMLSelectElement>('select')]
+  // The dialog's two pickers are the selects bound to the destination and the file.
+  const destination = selects.find((select) => [...select.options].some((option) => option.value === 'sprites'))
+  const target = selects.find((select) => [...select.options].some((option) => option.value.endsWith('.sprites.json')))
+  return {
+    open: Boolean(destination && target),
+    destinationLocked: destination?.disabled ?? false,
+    targetLocked: target?.disabled ?? false,
+    target: target?.value ?? ''
+  }
+}
+
+/** Test hook: the dialog's own apply step, into this file — one 16×16 cell, two colours. */
+async function probeSheetImport(path: string): Promise<VueEditorState['sheetImport']> {
+  const indices = new Uint8Array(16 * 16)
+  for (let i = 0; i < indices.length; i++) indices[i] = i % 16 < 8 ? 8 : 0
+  const { applySheetImport } = await import('../../../../src/renderer/src/editors/sheet-import')
+  const outcome = await applySheetImport({
+    destination: 'sprites',
+    target: path,
+    name: 'imported',
+    mode: 'sc2',
+    bitmapMode: 'sc5',
+    tileset: null,
+    sprite: { mode: 1, size: 16 },
+    cells: [{ width: 16, height: 16, indices }],
+    at: [{ col: 0, row: 0 }],
+    groups: [[0]],
+    palette: null,
+    rgb: [...MSX1_PALETTE_RGB],
+    blocks: false,
+    withMap: false,
+    duration: 8,
+    maxPlanes: 1
+  })
+  return { status: outcome.status, failed: Boolean(outcome.failed) }
+}
+
 function stateOf(session: SpriteSession): VueEditorState {
   return {
     loading: session.loading,
@@ -103,6 +154,8 @@ function stateOf(session: SpriteSession): VueEditorState {
     text: serialized(session),
     sprites: doc(session).sprites.length,
     unsupported: unsupportedChannels(),
+    sheetDialog: sheetDialog(),
+    sheetImport,
     imageImport,
     colors: colors()
   }
@@ -182,6 +235,12 @@ async function main(): Promise<void> {
     if (message.op === 'undoButton') undo(session)
     if (message.op === 'redoButton') redo(session)
     if (message.op === 'imageImport') imageImport = await probeImageImport()
+    if (message.op === 'openSheetImport') {
+      // What the sprite list's "Import sheet" button does.
+      useResourcesStore().sheetImport = { destination: 'sprites', target: init.path }
+      for (let i = 0; i < 20 && !sheetDialog().open; i++) await new Promise((r) => setTimeout(r, 50))
+    }
+    if (message.op === 'sheetImport') sheetImport = await probeSheetImport(init.path)
     if (message.op === 'ctrlZ') window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }))
     if (message.op === 'paint') {
       const active = session
@@ -192,8 +251,28 @@ async function main(): Promise<void> {
   })
 
   const pinia = createPinia()
-  const app = createApp({ render: () => h('div', { class: 'vue-host' }, [h(SpriteEditorTab)]) })
+  // The editor, and the one App-level dialog it opens: the sheet import, which
+  // the desktop renders in App.vue. Locked to this file — the webview holds
+  // only this document, so an import into any other would be lost.
+  const app = createApp({
+    render: () => {
+      const resources = useResourcesStore(pinia)
+      const request = resources.sheetImport
+      return h('div', { class: 'vue-host' }, [
+        h(SpriteEditorTab),
+        request
+          ? h(SheetImportDialog, {
+              destination: 'sprites',
+              target: init.path,
+              locked: true,
+              onClose: () => (resources.sheetImport = null)
+            })
+          : null
+      ])
+    }
+  })
   app.use(pinia)
+  useProjectStore(pinia).open = init.project
 
   const tabs = useTabsStore(pinia)
   tabs.open({ id: init.path, title: init.title, extension: 'sprites.json', filePath: init.path, dirty: false, closable: true })

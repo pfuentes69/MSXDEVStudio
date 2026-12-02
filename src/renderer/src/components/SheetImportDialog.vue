@@ -53,10 +53,24 @@ import { useProjectStore } from '../stores/projectStore'
 import { useResourcesStore } from '../stores/resourcesStore'
 import Icon from './Icon.vue'
 
-const props = withDefaults(defineProps<{ destination?: SheetDestination | null; target?: string | null }>(), {
-  destination: null,
-  target: null
-})
+const props = withDefaults(
+  defineProps<{
+    destination?: SheetDestination | null
+    target?: string | null
+    /**
+     * Imports only into `destination`/`target`: both pickers are fixed. For a
+     * host that can show only that one file — the VS Code extension runs an
+     * editor in a webview holding that file alone, where an import into any
+     * other would land in a copy nobody shows.
+     */
+    locked?: boolean
+  }>(),
+  {
+    destination: null,
+    target: null,
+    locked: false
+  }
+)
 const emit = defineEmits<{ close: [] }>()
 
 const projectStore = useProjectStore()
@@ -782,7 +796,10 @@ const summary = computed((): string[] => {
           <h3>Destination</h3>
           <div class="grid2">
             <label><span>Import into</span>
-              <select v-model="destination">
+              <select
+                v-model="destination"
+                :disabled="locked"
+              >
                 <option
                   v-for="d in DESTINATIONS"
                   :key="d.id"
@@ -791,7 +808,10 @@ const summary = computed((): string[] => {
               </select>
             </label>
             <label><span>File</span>
-              <select v-model="target">
+              <select
+                v-model="target"
+                :disabled="locked"
+              >
                 <option
                   v-if="!PLACE_ONLY.includes(destination)"
                   value=""

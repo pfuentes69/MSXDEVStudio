@@ -121,7 +121,8 @@ When you run `claude -p` from a script, close its standard input
   shared logic. Sprites (`*.sprites.json`) open in the desktop app's own Vue
   sprite editor, an experiment (R1 spike, [docs/R1-VUE-SPIKE.md](docs/R1-VUE-SPIKE.md)).
   Its toolbar Undo/Redo are VS Code's undo and redo, and are always enabled.
-  Its image import works; the sprite list's sheet import does nothing yet. Screens, meta-tiles, worlds and music
+  Its image import works, and the sprite list's sheet import imports into
+  the open file only (the desktop's can pick any file). Screens, meta-tiles, worlds and music
   open as JSON text.
 - **macOS needs native tools.** See Requirements. On macOS, `imgRules`
   (MSXimg), DSK targets (msxtar) and the generated `build.sh` launchers do not

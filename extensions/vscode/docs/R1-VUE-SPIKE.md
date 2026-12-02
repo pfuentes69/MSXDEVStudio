@@ -27,7 +27,7 @@ state across files and will cost more than the sprite editor did (section 6).
 | Message protocol | `src/core/vue-protocol.ts` | ~50 lines |
 | Custom editor provider | `src/host/vue-editors.ts` | ~200 lines |
 | Vite build | `vite.webview.config.mts`, `npm run build:vue` | — |
-| Integration tests | `test/integration/tests.ts`, group "R1" | 9 tests |
+| Integration tests | `test/integration/tests.ts`, group "R1" | 11 tests |
 | Theme mapping (added after the spike) | `src/webview-vue/vscode-theme.css` | ~40 lines |
 | Undo route (added after the spike) | `src/renderer/src/editors/undo-route.ts` (repository root), used by the sprite session | ~35 lines |
 
@@ -137,7 +137,19 @@ copy):
    light and checks they follow (`R1.theme`).
 7. **Desktop-only surfaces.** Two features did nothing, as expected:
    - The sprite list's "Import sheet" button. Its dialog is rendered by the
-     desktop's `App.vue`, which the webview doesn't have.
+     desktop's `App.vue`, which the webview doesn't have. **Done 2 December,
+     locked to the open file (the owner's choice).** The desktop dialog
+     imports into any resource kind and any file. A webview holds only its
+     own document, so an import into another file would land in a copy
+     nobody shows. The dialog gained a `locked` property that fixes both
+     pickers; the desktop never sets it. The webview renders the dialog the
+     way `App.vue` does, fills the project store from the host, and the host
+     answers `resources:list`. The import commits to this file's session, so
+     it reaches VS Code as one edit through the existing commit hook. Tests:
+     the dialog opens with both pickers fixed and no unanswered channel
+     (`R1.sheetDialog`); its own `applySheetImport` lands as an edit
+     ("Imported 1 character, 1 frame", `R1.sheetImport`). The unlocked dialog,
+     which can import into any file, needs the cross-file work in section 6.
    - The editor's image import. **Fixed 2 December.** A test running the
      real `useImageImport` showed the failure: `SecurityError: Failed to
      construct 'Worker'`. The worker script is on the webview's resource
@@ -151,8 +163,11 @@ copy):
      (`R1.imageImport`: 16×16, 2 colours). Any new desktop worker has to be
      added to `WORKER_URLS` in `sprite.ts`.
 
-   Each needs a host component in the webview, or a VS Code-native
-   replacement.
+   Reusing the dialog unchanged has a bundle cost, because it imports every
+   editor's session. It now loads on demand, and the desktop's
+   `projectStore` loads the terminal (xterm, ~350 KB) only when a project
+   opens, so the sprite editor's main bundle stays at 178 KB. That is the
+   same kind of seam as finding 2.
 8. **The editor did not open by default** (explained 2 December). VS Code
    opens a file named on its startup command line using its cached list of
    extension contributions. On the first launch after the extension is
@@ -189,8 +204,9 @@ copy):
    for the sprite session (`editors/undo-route.ts`).
 2. ~~A theme stylesheet mapping `--color-*` to `--vscode-*` (finding 6)~~
    Done 2 December (`src/webview-vue/vscode-theme.css`).
-3. Hosts in the webview for the desktop's App-level dialogs, or VS Code
-   replacements: sheet import and image import (finding 7).
+3. ~~Hosts in the webview for the desktop's App-level dialogs~~ Done 2
+   December: image import (worker fix), and sheet import locked to the open
+   file (finding 7).
 4. ~~Finding 8: why the custom editor did not open by default~~ Explained 2
    December: VS Code startup behaviour on the first launch after an install.
 5. Then the editors one at a time, each with the same tests as group R1.

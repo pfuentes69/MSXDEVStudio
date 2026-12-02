@@ -1,7 +1,6 @@
 import { defineStore } from 'pinia'
 import type { NewGameRequest, NewProjectRequest, OpenProject } from '../../../shared/ipc'
 import type { MsxProject } from '../../../shared/msxproj'
-import { disposeAll as disposeAllTerminals } from '../editors/terminal/session'
 import { useTabsStore } from './tabsStore'
 
 /**
@@ -39,6 +38,10 @@ export const useProjectStore = defineStore('project', {
       this.dirty = false
       // Before the tabs are rebuilt: terminal tabs are dropped along with the
       // rest, and their shells belong to the project that is being left.
+      // Loaded here rather than imported: the terminal brings xterm (~350 KB),
+      // and this store is also what an editor bundled on its own (the VS Code
+      // extension's webview) reads the open project from.
+      const { disposeAll: disposeAllTerminals } = await import('../editors/terminal/session')
       disposeAllTerminals()
       await useTabsStore().loadForProject(opened.root)
     },

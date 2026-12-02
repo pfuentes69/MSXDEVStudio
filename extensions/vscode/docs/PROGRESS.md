@@ -58,9 +58,13 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 9. ~~Image import in the webview~~ Done 2 December: the quantize worker
    was refused cross-origin (SecurityError, reproduced by a test); the page
    now prefetches it and starts it from a blob. Test `R1.imageImport`.
-10. **Next:** the sheet-import dialog (App-level on the desktop) in the
-    webview: needs the project store, `resources:list` and writes to other
-    files through the host.
+10. ~~Sheet-import dialog~~ Done 2 December, locked to the open file (owner's
+    choice): a `locked` property on the desktop dialog, rendered by the
+    webview, `resources:list` from the host. Tests `R1.sheetDialog`,
+    `R1.sheetImport`. Integration 35/35. The dialog and the desktop terminal
+    now load on demand (main bundle 178 KB).
+11. **Next:** the MVP's largest item, the tileset and map editors with
+    cross-file state (R1-VUE-SPIKE.md section 6). Needs a design pass first.
 
 ## Blockers
 
@@ -206,3 +210,8 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
 - **2026-12-02 (session 2, theme):** `vscode-theme.css` maps the desktop's
   colour variables to VS Code's; the webview reports resolved colours and a
   test switches the theme and checks they follow. Integration 32/32.
+- **2026-12-02 (session 2, dialogs):** Image import fixed (the quantize
+  worker was refused cross-origin; now prefetched and started from a blob).
+  Sheet import hosted in the webview, locked to the open file. Desktop
+  changes: `SheetImportDialog` `locked` prop, `projectStore` loads the
+  terminal on demand. Integration 35/35, renderer 402/402, root check clean.

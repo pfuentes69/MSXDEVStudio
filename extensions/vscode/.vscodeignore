@@ -3,6 +3,7 @@
 !dist/webview.js
 !dist/vue/*.js
 !dist/vue/*.css
+!dist/vue/chunks/*.js
 !dist/vue/assets/*.woff2
 !dist/vue/assets/*.worker-*.js
 !media/**

@@ -614,6 +614,30 @@ export function defineTests(): void {
       assert.equal(state.imageImport.colors, 2)
     })
 
+    it('the sheet-import dialog opens from the sprite list, locked to this file', async () => {
+      const state = await vue().nextState(SPRITES, { type: 'test', op: 'openSheetImport' })
+      record('R1.sheetDialog', { dialog: state.sheetDialog, unsupported: state.unsupported })
+      assert.ok(state.sheetDialog.open, 'the dialog is showing')
+      assert.ok(state.sheetDialog.destinationLocked && state.sheetDialog.targetLocked, 'both pickers are fixed')
+      assert.equal(state.sheetDialog.target, 'res/player.sprites.json')
+      assert.deepEqual(state.unsupported, [], 'the dialog asked for nothing the host cannot answer')
+    })
+
+    it("the dialog's import lands in this document as a VS Code edit", async () => {
+      const before = doc(SPRITES).getText()
+      const onDisk = disk(SPRITES)
+      // The import commits mid-way, and each commit reports a state: wait for the one carrying its outcome.
+      void vue().nextState(SPRITES, { type: 'test', op: 'sheetImport' })
+      const state = await stateWhere((candidate) => candidate.sheetImport !== undefined, 'the import outcome')
+      record('R1.sheetImport', state.sheetImport)
+      assert.equal(state.sheetImport?.failed, false, state.sheetImport?.status)
+      await until(() => doc(SPRITES).getText() !== before, 'the import to reach the TextDocument')
+      assert.equal(doc(SPRITES).isDirty, true)
+      const names = sprites(doc(SPRITES).getText()).sprites.map((sprite) => sprite.name)
+      assert.ok(names.includes('imported'), `a character named "imported" in ${names.join(', ')}`)
+      assert.equal(disk(SPRITES), onDisk, 'nothing written to disk')
+    })
+
     it("the editor's Ctrl+Z handler does not undo a second time beside VS Code's keybinding", async () => {
       const before = doc(SPRITES).getText()
       await vue().nextState(SPRITES, { type: 'test', op: 'ctrlZ' })

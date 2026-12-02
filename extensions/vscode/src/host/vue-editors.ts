@@ -17,7 +17,10 @@
 
 import * as vscode from 'vscode'
 import { randomBytes } from 'node:crypto'
-import { relative } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { findResourceFiles } from '../../../../src/main/services/resources'
+import { parseResource, resourceKindOf } from '../../../../src/shared/msx/resource'
 import type { HostToVue, VueEditorState, VueToHost } from '../core/vue-protocol'
 import type { BuildController } from './build'
 import type { ProjectService } from './project'
@@ -87,7 +90,13 @@ export class VueEditorHost implements vscode.CustomTextEditorProvider, vscode.Di
     switch (message.type) {
       case 'ready':
         entry.viewText = entry.document.getText()
-        this.post(entry, { type: 'init', path: this.pathOf(entry.document), title: entry.document.uri.path.split('/').pop() ?? '', text: entry.viewText })
+        this.post(entry, {
+          type: 'init',
+          path: this.pathOf(entry.document),
+          title: entry.document.uri.path.split('/').pop() ?? '',
+          text: entry.viewText,
+          project: this.projects.current
+        })
         return
       case 'edit':
         entry.viewText = message.text
@@ -126,6 +135,23 @@ export class VueEditorHost implements vscode.CustomTextEditorProvider, vscode.Di
         const { path, force } = args as { path: string; force?: boolean }
         return this.builds.exportOneFromDisk(path, force ?? true)
       }
+      // The sheet-import dialog lists the project's resources for its file picker.
+      case 'resources:list': {
+        const root = this.projects.current?.root
+        if (!root) return []
+        return findResourceFiles(root).map((path) => {
+          let out: string | null = null
+          try {
+            out = parseResource(path, readFileSync(join(root, path), 'utf-8')).doc.export?.out ?? null
+          } catch {
+            // Listed anyway, as the desktop lists it.
+          }
+          return { path, kind: resourceKindOf(path), out }
+        })
+      }
+      // MSXimg's help text: the tool does not run on macOS (M1-EVIDENCE.md finding 9).
+      case 'resources:msximgHelp':
+        return null
       // The desktop's tab set is persisted per project; here VS Code owns the tabs.
       case 'project:getIdeState':
         return null
