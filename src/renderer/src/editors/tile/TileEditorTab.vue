@@ -20,7 +20,7 @@ import TileGrid from './TileGrid.vue'
 import TileMapPreview from './TileMapPreview.vue'
 import TileSidePanel from './TileSidePanel.vue'
 import Icon from '../../components/Icon.vue'
-import { isTypingTarget } from '../../commands'
+import { isTypingTarget } from '../../keyboard'
 import {
   canRedo,
   canUndo,

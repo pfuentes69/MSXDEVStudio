@@ -42,8 +42,11 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
    (4 unit tests), docs updated, integration test uses it against real
    openMSX.
 4. ~~M1 review~~ Approved by the owner on 2 December.
-5. **Next: the R1 spike** — one desktop Vue editor in a webview behind a
-   `window.api` shim (M1-EVIDENCE.md section 8). Not started.
+5. ~~The R1 spike~~ Done 2 December: the desktop sprite editor runs
+   unchanged in a webview ([R1-VUE-SPIKE.md](R1-VUE-SPIKE.md)). 5 integration
+   tests (group R1) plus the owner's visual check.
+6. **Next: the MVP work list** in R1-VUE-SPIKE.md section 5, starting with
+   the undo/redo hook in the editor sessions (two undo histories, finding 4).
 
 ## Blockers
 
@@ -60,6 +63,7 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 | VS Code-free core (documents, operations, protocol and validation, toolchain and overlay, FR-08 outcome) | `src/core/` |
 | Coordinator (D1, D2, D4), custom editors, project, toolchain, build controller (D5), emulator, MCP host (D6) | `src/host/` |
 | Webview (tileset and map views) | `src/webview/main.ts` |
+| R1 spike: desktop Vue sprite editor (bridge, glue, provider, Vite build) | `src/webview-vue/`, `src/host/vue-editors.ts`, `src/core/vue-protocol.ts`, `vite.webview.config.mts` |
 | Unit tests (28) / EDH integration tests (24) | `test/unit/`, `test/integration/` |
 | Native MSXhex build script | `scripts/build-native-tools.sh` → `.native/bin/MSXhex` |
 | Bundling, VSIX packaging, third-party notices | `esbuild.mjs`, `npm run package`, `THIRD-PARTY-NOTICES.md` (generated) |
@@ -172,3 +176,10 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   `emulator_wait` (R3) to the shared MCP server, with tests and docs; the
   integration test waits with it on real openMSX (24/24). Fixed
   `test:integration`, which had not been rebuilding `dist-test/`.
+- **2026-12-02 (session 2, R1 spike):** The desktop `SpriteEditorTab.vue` runs
+  unchanged in a VS Code webview (Vite bundle, `window.api` bridge, Pinia
+  `$onAction` commit hook); only desktop change: `isTypingTarget` moved to
+  `renderer/src/keyboard.ts`. Integration 29/29, unit 28/28, renderer 401/401,
+  root check clean. The owner checked it by hand: works; toolbar Undo keeps
+  its own history; theme close but not identical. Report: R1-VUE-SPIKE.md.
+  Notices now cover the Vue bundle; VSIX 917 KB without source maps.

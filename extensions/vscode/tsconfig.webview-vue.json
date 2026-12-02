@@ -1,0 +1,19 @@
+{
+  // The R1 spike's webview (src/webview-vue), which imports the desktop's .vue
+  // editors: checked with vue-tsc, like the desktop renderer.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "preserve",
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "types": ["vite/client"],
+    "typeRoots": ["../../node_modules/@types", "../../node_modules"]
+  },
+  "include": ["src/webview-vue/**/*", "src/core/vue-protocol.ts", "../../src/renderer/src/env.d.ts", "../../src/preload/index.d.ts"]
+}

@@ -19,7 +19,7 @@ import { useResourcesStore } from '../../stores/resourcesStore'
 import { useTabsStore } from '../../stores/tabsStore'
 import ScreenCanvas from './ScreenCanvas.vue'
 import ScreenPalettePanel from './ScreenPalettePanel.vue'
-import { isTypingTarget } from '../../commands'
+import { isTypingTarget } from '../../keyboard'
 import Icon from '../../components/Icon.vue'
 import {
   canRedo,

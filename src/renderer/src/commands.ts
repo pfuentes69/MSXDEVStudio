@@ -27,18 +27,6 @@ import { useProjectStore } from './stores/projectStore'
 import { useResourcesStore } from './stores/resourcesStore'
 import { useTabsStore, type EditorTab } from './stores/tabsStore'
 
-/**
- * True when the keystroke belongs to whatever the user is typing in. The editors
- * listen on `window`, so without this a name typed into the Resources panel
- * reaches the map editor as Backspace-deletes-the-selection, and Ctrl+C in a
- * text field copies tiles instead of text.
- */
-export function isTypingTarget(event: KeyboardEvent): boolean {
-  const target = event.target as HTMLElement | null
-  if (!target) return false
-  return target.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)
-}
-
 /** Saves one tab through its own editor, whatever kind it is. Synthetic tabs have no path and are skipped. */
 export async function saveTab(tab: EditorTab | undefined): Promise<void> {
   if (!tab?.filePath) return

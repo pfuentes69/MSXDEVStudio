@@ -13,7 +13,7 @@
  * own components, and every mutation is a call into `./session`.
  */
 import { computed, onMounted, onUnmounted, watch } from 'vue'
-import { isTypingTarget } from '../../commands'
+import { isTypingTarget } from '../../keyboard'
 import { MAX_FRAMES, MAX_META_SIZE, type MetaFrame } from '../../../../shared/msx/meta-tile'
 import type { TileTool } from '../../../../shared/tile-editor'
 import type { MaterialSymbol } from '@material-symbols/font-400'

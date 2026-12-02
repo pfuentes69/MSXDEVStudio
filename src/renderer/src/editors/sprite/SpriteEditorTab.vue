@@ -28,7 +28,7 @@ import SpriteCanvas from './SpriteCanvas.vue'
 import SpriteLayerPanel from './SpriteLayerPanel.vue'
 import SpriteList from './SpriteList.vue'
 import Icon from '../../components/Icon.vue'
-import { isTypingTarget } from '../../commands'
+import { isTypingTarget } from '../../keyboard'
 import {
   addFrame,
   canRedo,

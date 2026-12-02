@@ -1,6 +1,10 @@
 **
 !dist/extension.js
 !dist/webview.js
+!dist/vue/*.js
+!dist/vue/*.css
+!dist/vue/assets/*.woff2
+!dist/vue/assets/*.worker-*.js
 !media/**
 !package.json
 !README.md

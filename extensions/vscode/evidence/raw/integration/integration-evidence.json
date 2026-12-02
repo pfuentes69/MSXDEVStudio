@@ -306,11 +306,33 @@
       "media": "emul/rom/demo.rom",
       "note": "Booting. C-BIOS needs ~10 s before the game runs: call emulator_wait with ms 12000."
     },
-    "booted": "Waited 12000 ms of emulated time (clock 0.020 s → 12.042 s).",
-    "settled": "Waited 300 ms of emulated time (clock 16.986 s → 17.305 s).",
+    "booted": "Waited 12000 ms of emulated time (clock 0.000 s → 12.062 s).",
+    "settled": "Waited 300 ms of emulated time (clock 16.986 s → 17.322 s).",
     "satBefore": "01b00: 8f 10 00 01 8f 10 04 07 8f 10 08 0f d0 00 00 00",
     "satAfter": "01b00: 8f 48 00 01 8f 48 04 07 8f 48 08 0f d0 00 00 00",
     "xBefore": 16,
     "xAfter": 72
+  },
+  "R1.load": {
+    "sprites": 1,
+    "unsupported": []
+  },
+  "R1.commit": {
+    "pixel": {
+      "x": 0,
+      "y": 0
+    },
+    "dirty": true
+  },
+  "R1.undoRedo": {
+    "undone": true,
+    "redone": true
+  },
+  "R1.textChange": {
+    "name": "renamed_in_text"
+  },
+  "R1.save": {
+    "saved": true,
+    "unsupported": []
   }
 }

@@ -18,7 +18,7 @@ import { mapEntities, SCREEN_COLS, SCREEN_ROWS } from '../../../../shared/msx/ma
 import { useResourcesStore } from '../../stores/resourcesStore'
 import { useTabsStore } from '../../stores/tabsStore'
 import Icon from '../../components/Icon.vue'
-import { isTypingTarget } from '../../commands'
+import { isTypingTarget } from '../../keyboard'
 import {
   addDoor,
   addType,

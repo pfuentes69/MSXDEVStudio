@@ -23,11 +23,16 @@ import type { Operation } from '../../src/core/operations'
 import type { ViewSnapshot } from '../../src/core/protocol'
 import type { ExtensionApi } from '../../src/extension'
 import type { View } from '../../src/host/coordinator'
+import { SPRITES_VUE_VIEW_TYPE } from '../../src/host/vue-editors'
+import type { VueEditorState } from '../../src/core/vue-protocol'
+import type { SpritesDoc } from '../../../../src/shared/msx/sprite'
+import { parseResource, serializeResource } from '../../../../src/shared/msx/resource'
 
 const WS = process.env.MSXDEVSTUDIO_TEST_WORKSPACE ?? ''
 const EVIDENCE = join(process.env.MSXDEVSTUDIO_EVIDENCE ?? join(WS, '..', 'evidence'), 'integration')
 const TILES = vscode.Uri.file(join(WS, 'res/tiles.tiles.json'))
 const MAP = vscode.Uri.file(join(WS, 'res/level.map.json'))
+const SPRITES = vscode.Uri.file(join(WS, 'res/player.sprites.json'))
 const evidence: Record<string, unknown> = {}
 
 let api: ExtensionApi
@@ -464,6 +469,100 @@ export function defineTests(): void {
       assert.ok(xOf(satAfter) > xOf(satBefore), `sprite 0 X moved right: ${xOf(satBefore)} → ${xOf(satAfter)}`)
       assert.notEqual(moved, game)
       assert.ok(!(await call('emulator_stop')).isError)
+    })
+  })
+
+  describe('R1 the desktop Vue sprite editor in a webview', () => {
+    let first: VueEditorState
+    let original: string
+
+    const vue = (): ExtensionApi['vueEditors'] => api.vueEditors
+    const sprites = (text: string): SpritesDoc => JSON.parse(text) as SpritesDoc
+    /** A pixel the first plane of sprite 0, frame 0 does not have set yet. */
+    function blankPixel(sheet: SpritesDoc): { x: number; y: number } {
+      const pattern = sheet.sprites[0].frames[0].layers[0].pattern
+      for (let y = 0; y < sheet.size; y++) {
+        for (let x = 0; x < sheet.size; x++) {
+          const byte = sheet.size === 16 ? (x >= 8 ? 16 : 0) + y : y
+          if (!(pattern[byte] & (0x80 >> (x % 8)))) return { x, y }
+        }
+      }
+      throw new Error('sprite 0 has no blank pixel')
+    }
+    /** The next state the editor reports in which `test` holds. */
+    async function stateWhere(test: (state: VueEditorState) => boolean, what: string): Promise<VueEditorState> {
+      return until(async () => {
+        const state = vue().lastState(SPRITES)
+        if (state && test(state)) return state
+        return null
+      }, what, 15000)
+    }
+
+    before(async () => {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+      original = disk(SPRITES)
+      await focus(SPRITES, SPRITES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      first = await stateWhere((state) => !state.loading, 'the Vue editor to load its document')
+    })
+
+    after(async () => {
+      await revert(SPRITES, SPRITES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+    })
+
+    it('mounts the unchanged desktop editor, which loads the TextDocument through window.api', () => {
+      assert.equal(first.error, null)
+      assert.equal(first.sprites, sprites(original).sprites.length)
+      // What the editor holds is the file as the desktop's parser reads it
+      // (defaults the demo file leaves out filled in, like a desktop save).
+      assert.equal(first.text, serializeResource(parseResource('res/player.sprites.json', original)))
+      record('R1.load', { sprites: first.sprites, unsupported: first.unsupported })
+    })
+
+    it("an editor commit is one TextDocument edit: dirty in VS Code, nothing written to disk", async () => {
+      const { x, y } = blankPixel(sprites(first.text))
+      const painted = await vue().nextState(SPRITES, { type: 'test', op: 'paint', x, y })
+      assert.notEqual(painted.text, first.text, 'the stroke changed the editor document')
+      await until(() => doc(SPRITES).getText() === painted.text, 'the TextDocument to hold the commit')
+      assert.equal(doc(SPRITES).isDirty, true)
+      assert.equal(disk(SPRITES), original, 'nothing was written to disk')
+      record('R1.commit', { pixel: { x, y }, dirty: doc(SPRITES).isDirty })
+    })
+
+    it("VS Code's undo and redo drive the editor, which reloads through its outside-change path", async () => {
+      const edited = doc(SPRITES).getText()
+      await focus(SPRITES, SPRITES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      await vscode.commands.executeCommand('undo')
+      await until(() => doc(SPRITES).getText() === original, 'undo to restore the file text')
+      assert.equal(doc(SPRITES).isDirty, false)
+      const undone = await stateWhere((state) => state.text === first.text, 'the editor to show the undone document')
+      await vscode.commands.executeCommand('redo')
+      await until(() => doc(SPRITES).getText() === edited, 'redo')
+      const redone = await stateWhere((state) => state.text === edited, 'the editor to show the redone document')
+      record('R1.undoRedo', { undone: undone.text === first.text, redone: redone.text === edited })
+    })
+
+    it('a change from the JSON text (another editor of the same document) reaches the Vue editor', async () => {
+      const sheet = sprites(doc(SPRITES).getText())
+      sheet.sprites[0].name = 'renamed_in_text'
+      const edit = new vscode.WorkspaceEdit()
+      const text = doc(SPRITES).getText()
+      edit.replace(SPRITES, new vscode.Range(doc(SPRITES).positionAt(0), doc(SPRITES).positionAt(text.length)), `${JSON.stringify(sheet, null, 2)}\n`)
+      assert.ok(await vscode.workspace.applyEdit(edit))
+      const seen = await stateWhere((state) => sprites(state.text).sprites[0].name === 'renamed_in_text', 'the editor to pick up the text change')
+      record('R1.textChange', { name: sprites(seen.text).sprites[0].name })
+    })
+
+    it("the editor's own Save saves the TextDocument through VS Code", async () => {
+      await vue().nextState(SPRITES, { type: 'test', op: 'save' })
+      await until(() => !doc(SPRITES).isDirty, 'the save')
+      assert.equal(disk(SPRITES), doc(SPRITES).getText())
+      assert.equal(sprites(disk(SPRITES)).sprites[0].name, 'renamed_in_text')
+      const state = vue().lastState(SPRITES)
+      record('R1.save', { saved: true, unsupported: state?.unsupported ?? [] })
+      // Put the fixture back for whatever runs after this group.
+      writeFileSync(SPRITES.fsPath, original)
+      await until(() => doc(SPRITES).getText() === original, 'the restored file to reload')
     })
   })
 }

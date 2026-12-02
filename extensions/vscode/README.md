@@ -12,8 +12,9 @@ is built is in [docs/PLAN.md](docs/PLAN.md).
 
 ## What it does
 
-- **Tileset and map editors.** `*.tiles.json` and `*.map.json` open in custom
-  editors (MSX Tileset / MSX Map). The VS Code text document is the only copy
+- **Editors.** `*.tiles.json` and `*.map.json` open in custom
+  editors (MSX Tileset / MSX Map), and sprite sheets in the desktop app's own
+  sprite editor (MSX Sprites). The VS Code text document is the only copy
   of the data. A map and its tileset stay in step while you edit them, also in
   split views and beside the JSON text. Undo, redo, save, revert and changes
   made outside VS Code all work through VS Code's own document handling. A map
@@ -116,9 +117,12 @@ When you run `claude -p` from a script, close its standard input
 
 ## Limitations
 
-- **Only two editors.** Tilesets and maps. Sprites, screens, meta-tiles,
-  worlds and music open as JSON text. The editors are simple canvas views
-  over the shared logic, not the desktop app's Vue editors.
+- **Three editors.** Tilesets and maps are simple canvas views over the
+  shared logic. Sprites (`*.sprites.json`) open in the desktop app's own Vue
+  sprite editor, an experiment (R1 spike, [docs/R1-VUE-SPIKE.md](docs/R1-VUE-SPIKE.md)):
+  its toolbar Undo/Redo keep their own history, so use Cmd+Z/Cmd+Shift+Z, and
+  its sheet and image import do nothing. Screens, meta-tiles, worlds and music
+  open as JSON text.
 - **macOS needs native tools.** See Requirements. On macOS, `imgRules`
   (MSXimg), DSK targets (msxtar) and the generated `build.sh` launchers do not
   work. ROM projects do not need them.

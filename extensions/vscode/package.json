@@ -43,6 +43,16 @@
           }
         ],
         "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.spritesVue",
+        "displayName": "MSX Sprites (desktop editor, R1 spike)",
+        "selector": [
+          {
+            "filenamePattern": "*.sprites.json"
+          }
+        ],
+        "priority": "default"
       }
     ],
     "commands": [
@@ -183,14 +193,15 @@
     }
   },
   "scripts": {
-    "build": "node esbuild.mjs",
+    "build": "npm run build:vue && node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && node ../../node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p tsconfig.webview-vue.json",
     "test": "node ../../node_modules/vitest/vitest.mjs run",
-    "test:integration": "node esbuild.mjs --tests && node dist-test/run-integration.js",
+    "test:integration": "npm run build:vue && node esbuild.mjs --tests && node dist-test/run-integration.js",
     "build:tests": "node esbuild.mjs --tests",
     "package": "npm run build && vsce package --no-dependencies --allow-missing-repository --skip-license --no-rewrite-relative-links -o msxdevstudio-vscode-0.0.1.vsix",
-    "native-tools": "sh scripts/build-native-tools.sh"
+    "native-tools": "sh scripts/build-native-tools.sh",
+    "build:vue": "node ../../node_modules/vite/bin/vite.js build -c vite.webview.config.mts"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",

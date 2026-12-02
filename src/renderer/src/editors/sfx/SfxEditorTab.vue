@@ -30,7 +30,7 @@ import {
 } from '../../../../shared/sfx-editor'
 import { useResourcesStore } from '../../stores/resourcesStore'
 import { useTabsStore } from '../../stores/tabsStore'
-import { isTypingTarget } from '../../commands'
+import { isTypingTarget } from '../../keyboard'
 import Icon from '../../components/Icon.vue'
 import SfxLanes from './SfxLanes.vue'
 import { playSfx, scrubFrame, stopSfx } from './audio'

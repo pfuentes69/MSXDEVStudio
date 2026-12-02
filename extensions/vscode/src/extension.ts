@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { BuildController, type HostBuildCommand } from './host/build'
 import { DocumentCoordinator } from './host/coordinator'
 import { MAP_VIEW_TYPE, registerEditors, TILESET_VIEW_TYPE } from './host/editors'
+import { registerVueEditors, VueEditorHost } from './host/vue-editors'
 import { EmulatorController } from './host/emulator'
 import { mcpConfigText, McpHost } from './host/mcp'
 import { ProjectService } from './host/project'
@@ -26,6 +27,8 @@ export interface ExtensionApi {
   emulator: EmulatorController
   mcp: McpHost
   output: vscode.OutputChannel
+  /** R1 spike: the desktop's Vue sprite editor. */
+  vueEditors: VueEditorHost
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<ExtensionApi> {
@@ -46,6 +49,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
   const mcp = new McpHost({ projects, builds, coordinator, emulator, version, log })
   context.subscriptions.push(output, coordinator, projects, emulator, builds, mcp)
   registerEditors(context, coordinator)
+  const vueEditors = new VueEditorHost(context.extensionUri, projects, builds, log)
+  registerVueEditors(context, vueEditors)
 
   await projects.discover()
   log(`Project: ${projects.current ? `${projects.current.root}/${projects.current.projectFile}` : '(none found)'}`)
@@ -183,7 +188,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
     await mcp.start(mcpPort())
   }
 
-  return { coordinator, projects, toolchain, builds, emulator, mcp, output }
+  return { coordinator, projects, toolchain, builds, emulator, mcp, output, vueEditors }
 }
 
 export function deactivate(): void {

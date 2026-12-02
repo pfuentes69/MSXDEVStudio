@@ -21,7 +21,7 @@ import MapPicker from './MapPicker.vue'
 import MapSidePanel from './MapSidePanel.vue'
 import Icon from '../../components/Icon.vue'
 import Modal from '../../components/Modal.vue'
-import { isTypingTarget } from '../../commands'
+import { isTypingTarget } from '../../keyboard'
 import { pixelsFromElsewhere } from '../picture-clipboard'
 import {
   cancelFloat,
