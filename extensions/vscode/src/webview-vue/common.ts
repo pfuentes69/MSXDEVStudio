@@ -22,11 +22,7 @@ import { setUndoRoute } from '../../../../src/renderer/src/editors/undo-route'
 import { ask, setDialogHost } from '../../../../src/renderer/src/editors/dialogs'
 import quantizeWorkerUrl from '../../../../src/renderer/src/workers/quantize.worker.ts?worker&url'
 import type { HostToVue, VueEditorState } from '../core/vue-protocol'
-import { askHost, installDocuments, lastRefusalReason, noteDirty, onOtherFileChanged, ownFileProblem, post, unsupportedChannels } from './documents'
-import { emitAnimSaved } from '../../../../src/renderer/src/editors/anim/events'
-import { parseResource } from '../../../../src/shared/msx/resource'
-import type { TileAnimDoc } from '../../../../src/shared/msx/tile-anim'
-import type { OwnedMetaDoc } from '../../../../src/shared/msx/meta-owned'
+import { askHost, installDocuments, lastRefusalReason, noteDirty, ownFileProblem, post, unsupportedChannels } from './documents'
 
 /**
  * Lets the desktop start its workers from the extension's files.
@@ -204,18 +200,9 @@ export async function mountEditor(options: {
       })
     }
   })
-  // A pose file (an animation, a pattern meta-tile) another tab changed: the
-  // desktop tells attached tilesets and open maps when one is saved
-  // (`emitAnimSaved`); here they hear it as it changes, the owner's choice.
-  onOtherFileChanged((path, text) => {
-    if (!/\.(anim|meta)-tiles\.json$/.test(path)) return
-    try {
-      const parsed = parseResource(path, text)
-      if (parsed.kind === 'anim' || parsed.kind === 'metatiles') emitAnimSaved({ path, doc: parsed.doc as TileAnimDoc | OwnedMetaDoc })
-    } catch {
-      // A pose file mid-edit as text: the tilesets hear it once it parses.
-    }
-  })
+  // A pose file another tab changed reaches the tilesets and maps that copy
+  // it through the host (D12, `refreshFromPoses`), in the same edit — not by
+  // each webview refreshing on its own, which made one edit per tab.
   return { init, pinia, app }
 }
 

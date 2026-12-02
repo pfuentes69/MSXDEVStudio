@@ -205,6 +205,29 @@
         "command": "msxdevstudio.showTextSource",
         "title": "Open as JSON Text",
         "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.newResource",
+        "title": "New Resource\u2026",
+        "category": "MSXDEVStudio",
+        "icon": "$(add)"
+      },
+      {
+        "command": "msxdevstudio.newTiledScreen",
+        "title": "New Tiled Screen\u2026",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.refreshResources",
+        "title": "Refresh Resources",
+        "category": "MSXDEVStudio",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "msxdevstudio.exportResource",
+        "title": "Export",
+        "category": "MSXDEVStudio",
+        "icon": "$(export)"
       }
     ],
     "taskDefinitions": [
@@ -273,6 +296,51 @@
           "description": "Loopback port of the MCP server (http://127.0.0.1:<port>/mcp). Use a different port per VS Code window."
         }
       }
+    },
+    "views": {
+      "explorer": [
+        {
+          "id": "msxdevstudio.resources",
+          "name": "MSX Resources"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "msxdevstudio.newResource",
+          "when": "view == msxdevstudio.resources",
+          "group": "navigation@1"
+        },
+        {
+          "command": "msxdevstudio.exportResources",
+          "when": "view == msxdevstudio.resources",
+          "group": "navigation@2"
+        },
+        {
+          "command": "msxdevstudio.refreshResources",
+          "when": "view == msxdevstudio.resources",
+          "group": "navigation@3"
+        },
+        {
+          "command": "msxdevstudio.newTiledScreen",
+          "when": "view == msxdevstudio.resources",
+          "group": "more"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "msxdevstudio.exportResource",
+          "when": "view == msxdevstudio.resources && viewItem == msxResource",
+          "group": "inline"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "msxdevstudio.exportResource",
+          "when": "false"
+        }
+      ]
     }
   },
   "scripts": {

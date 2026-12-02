@@ -30,6 +30,7 @@ import { createMusicDoc } from '../../../../src/shared/msx/music'
 import { createWorldDoc } from '../../../../src/shared/msx/world'
 import { createSwSpritesDoc } from '../../../../src/shared/msx/swsprite'
 import { createMetaTileDoc } from '../../../../src/shared/msx/meta-tile'
+import { normalizeMap } from '../../../../src/shared/msx/map'
 import { copyFileSync } from 'node:fs'
 import { existsSync, unlinkSync } from 'node:fs'
 
@@ -987,14 +988,22 @@ export function defineTests(): void {
       assert.equal(first.poseKind, 'metatiles')
       assert.equal(first.frames, 1)
       const tilesBefore = doc(TILES).getText()
+      const metaBefore = doc(META).getText()
+      let tilesetChanges = 0
+      const counting = vscode.workspace.onDidChangeTextDocument((event) => {
+        if (event.document.uri.toString() === TILES.toString() && event.contentChanges.length) tilesetChanges++
+      })
       const painted = await vue().nextState(META, { type: 'test', op: 'paint', x: 0, y: 0, role: 'fg' })
       await until(() => doc(META).getText() === painted.text && doc(META).isDirty, 'the stroke to reach the meta-tile')
-      // The tileset it is attached to re-resolves its art (the desktop does this on save; here, live).
+      // The tileset it is attached to re-resolves its art — live, by the host, in the same edit (D12).
       await until(() => doc(TILES).getText() !== tilesBefore, 'the tileset to take the new art')
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      counting.dispose()
+      assert.equal(tilesetChanges, 1, 'one tileset edit for one stroke, however many tabs hold the tileset')
       await focus(META, POSES_VUE_VIEW_TYPE, vscode.ViewColumn.Three)
       await vscode.commands.executeCommand('undo')
-      await until(() => doc(META).getText() !== painted.text, 'undo in the pose editor')
-      record('R2s4.poses', { kind: first.poseKind, liveRefresh: true })
+      await until(() => doc(META).getText() === metaBefore && doc(TILES).getText() === tilesBefore, 'one undo to revert the pose and the tileset it refreshed')
+      record('R2s4.poses', { kind: first.poseKind, tilesetEdits: tilesetChanges, oneUndo: true })
     })
 
     it('the sheet import can make a new file, which is saved and opens in VS Code', async () => {
@@ -1088,5 +1097,136 @@ export function defineTests(): void {
         await vscode.commands.executeCommand('workbench.action.closeAllEditors')
       })
     }
+  })
+
+  describe('R2 MVP: whole-document edits on a large map', () => {
+    const BIG = vscode.Uri.file(join(WS, 'res/big.map.json'))
+    const vue = (): ExtensionApi['vueEditors'] => api.vueEditors
+    const json = <T>(uri: vscode.Uri): T => JSON.parse(doc(uri).getText()) as T
+    const settleOn = (uri: vscode.Uri, test: (state: VueEditorState) => boolean, what: string, timeout = 60000): Promise<VueEditorState> =>
+      until(async () => {
+        if (!vue().viewsOf(uri)) return null
+        const state = await vue().nextState(uri, { type: 'test', op: 'state' }, 0, 60000)
+        return test(state) ? state : null
+      }, what, timeout)
+    const median = (values: number[]): number => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
+    const results: Record<string, unknown> = {}
+
+    /** Opens `map` beside the tileset, then times five fork strokes (stroke → both documents updated) and one undo. */
+    async function measure(map: vscode.Uri, label: string): Promise<void> {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+      await vscode.commands.executeCommand('vscode.openWith', TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
+      const opening = Date.now()
+      await vscode.commands.executeCommand('vscode.openWith', map, MAP_VUE_VIEW_TYPE, vscode.ViewColumn.Two)
+      await settleOn(map, (state) => !state.loading && Boolean(state.tilesetText), `${label} to open`)
+      const openMs = Date.now() - opening
+      const strokes: number[] = []
+      const before = doc(map).getText()
+      for (let i = 0; i < 5; i++) {
+        const tiles = doc(TILES).getText()
+        const mapText = doc(map).getText()
+        const x = i * 8
+        const cell = json<MapDoc>(map).layers[0].data[Math.floor(x / 8)]
+        const role = (json<TilesDoc>(TILES).tiles[cell]?.pattern[0] ?? 0) & (0x80 >> (x % 8)) ? 'bg' : 'fg'
+        const started = Date.now()
+        void vue().nextState(map, { type: 'test', op: 'paint', x, y: 0, role, write: 'fork' }, 0, 60000)
+        // A fork that finds its art already in the tileset (the same pixel on another cell of the same tile) only repoints the cell.
+        await until(() => doc(TILES).getText() !== tiles || doc(map).getText() !== mapText, `${label}: stroke ${i} to land`, 60000)
+        strokes.push(Date.now() - started)
+      }
+      await focus(map, MAP_VUE_VIEW_TYPE, vscode.ViewColumn.Two)
+      const undoing = Date.now()
+      const forked = doc(map).getText()
+      await vscode.commands.executeCommand('undo')
+      await until(() => doc(map).getText() !== forked, `${label}: undo`, 60000)
+      const undoMs = Date.now() - undoing
+      results[label] = { mapBytes: before.length, tilesetBytes: doc(TILES).getText().length, openMs, strokeMs: strokes, strokeMedianMs: median(strokes), undoMs }
+      record('R2mvp.wholeDocument', results)
+      for (const uri of [map, TILES]) {
+        const open = vscode.workspace.textDocuments.find((d) => d.uri.toString() === uri.toString())
+        if (open?.isDirty) {
+          const edit = new vscode.WorkspaceEdit()
+          edit.replace(uri, new vscode.Range(open.positionAt(0), open.positionAt(open.getText().length)), disk(uri))
+          await vscode.workspace.applyEdit(edit)
+          await open.save()
+        }
+      }
+    }
+
+    before(() => {
+      // 256 × 192 cells on three layers, drawn with the level's own tiles, stamped with the tileset's last reorder.
+      const level = JSON.parse(disk(MAP)) as MapDoc & { tilesetReorderSeen?: number }
+      const width = 256
+      const height = 192
+      const data = (offset: number): number[] => Array.from({ length: width * height }, (_, i) => level.layers[0].data[(i + offset) % level.layers[0].data.length])
+      const big = normalizeMap({ tileset: 'res/tiles.tiles.json', width, height, layers: [0, 1, 2].map((n) => ({ name: `layer${n}`, data: data(n * 7) })) })
+      writeFileSync(BIG.fsPath, serializeResource({ kind: 'map', doc: { ...big, tilesetReorderSeen: level.tilesetReorderSeen } as MapDoc }))
+    })
+
+    after(async () => {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+      if (existsSync(BIG.fsPath)) unlinkSync(BIG.fsPath)
+    })
+
+    it('baseline: the demo level map (64 × 12)', async () => {
+      await measure(MAP, 'level 64x12')
+    })
+
+    it('a 256 × 192 map on three layers', async () => {
+      await measure(BIG, 'big 256x192x3')
+    })
+  })
+
+  describe('R2 MVP: resources in VS Code (New Resource, New Tiled Screen, the MSX Resources view)', () => {
+    const made = ['res/fresh.tiles.json', 'res/canvas.screen.json', 'res/title2.tiles.json', 'res/title2.map.json'].map((path) => vscode.Uri.file(join(WS, path)))
+    const tabFor = (uri: vscode.Uri): boolean =>
+      vscode.window.tabGroups.all.some((group) => group.tabs.some((tab) => (tab.input as { uri?: vscode.Uri } | undefined)?.uri?.toString() === uri.toString()))
+
+    after(async () => {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+      for (const uri of made) if (existsSync(uri.fsPath)) unlinkSync(uri.fsPath)
+    })
+
+    it('New Resource makes a file with the desktop defaults (a mode for the kinds that have one) and opens it in its editor', async () => {
+      const path = await vscode.commands.executeCommand<string>('msxdevstudio.newResource', { kind: 'tiles', name: 'fresh', mode: 'sc4' })
+      assert.equal(path, 'res/fresh.tiles.json')
+      const written = JSON.parse(disk(made[0])) as TilesDoc & { export: { out: string } }
+      assert.equal(written.mode, 'sc4')
+      assert.ok(written.export.out, 'with its default export block')
+      await until(() => tabFor(made[0]) && api.vueEditors.viewsOf(made[0]) > 0, 'its tab, in the desktop tileset editor')
+      // Asking again opens the file that is there, never a blank one over it.
+      writeFileSync(made[0].fsPath, disk(made[0]).replace('"sc4"', '"sc4" '))
+      const kept = disk(made[0])
+      await vscode.commands.executeCommand('msxdevstudio.newResource', { kind: 'tiles', name: 'fresh' })
+      assert.equal(disk(made[0]), kept)
+    })
+
+    it('a new screen is born with a canvas (the VS Code prototype used to refuse screens)', async () => {
+      await vscode.commands.executeCommand('msxdevstudio.newResource', { kind: 'screen', name: 'canvas', mode: 'sc5' })
+      const written = JSON.parse(disk(made[1])) as { converted?: unknown; mode: string }
+      assert.ok(written.converted, 'a canvas to draw on')
+      assert.equal(written.mode, 'sc5')
+    })
+
+    it('New Tiled Screen makes a tileset and a one-screen map over it, and opens the map', async () => {
+      const result = await vscode.commands.executeCommand<{ tileset: string; map: string }>('msxdevstudio.newTiledScreen', 'title2')
+      assert.deepEqual(result, { tileset: 'res/title2.tiles.json', map: 'res/title2.map.json' })
+      assert.equal((JSON.parse(disk(made[2])) as TilesDoc).reserveTile0, true)
+      assert.equal((JSON.parse(disk(made[3])) as MapDoc).tileset, 'res/title2.tiles.json')
+      await until(() => tabFor(made[3]), 'the map to open')
+    })
+
+    it('the MSX Resources view lists the project by kind, and exports one', async () => {
+      const groups = api.resourcesView.groups()
+      const tilesets = groups.find((group) => group.kind === 'tiles')
+      assert.ok(tilesets?.paths.includes('res/fresh.tiles.json') && tilesets.paths.includes('res/tiles.tiles.json'))
+      assert.ok(groups.some((group) => group.kind === 'map' && group.paths.includes('res/level.map.json')))
+      const items = api.resourcesView.getChildren(tilesets)
+      const item = api.resourcesView.getTreeItem(items[0])
+      assert.equal(item.command?.command, 'vscode.open', 'a click opens it in its editor')
+      const status = await vscode.commands.executeCommand<string>('msxdevstudio.exportResource', { type: 'file', path: 'res/tiles.tiles.json' })
+      assert.notEqual(status, 'failed')
+      record('R2mvp.resources', { kinds: groups.map((group) => group.kind), exportStatus: status })
+    })
   })
 }

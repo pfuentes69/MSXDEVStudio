@@ -37,3 +37,11 @@ offered as one PR only if the owner wants that:
 - `stores/projectStore.ts` loads the terminal (xterm) only when a project
   opens.
 - `SheetImportDialog`'s `locked` property.
+- `shared/msx/new-resource.ts`: a new resource's name, defaults, kind labels,
+  help and modes in one pure module, used by `resourcesStore` and
+  `ResourcesPanel.vue` (they had them inline).
+- `main/services/resources.ts`: `refreshTileset`/`refreshMapMetas` take an
+  optional reader (`ReadText`, default `diskReader`), so a caller whose files
+  can hold unsaved edits can refresh against them. The exporter is unchanged.
+- The undo route in the sfx, music, screen, world, software-sprite and
+  bitmap-tile sessions as well.

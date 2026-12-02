@@ -20,6 +20,10 @@ is built is in [docs/PLAN.md](docs/PLAN.md).
   and its tileset), and beside the JSON text. Undo, redo, save, revert and
   changes made outside VS Code all work through VS Code's own document
   handling, and a change that touches several files is one undo step.
+- **Resources.** The **MSX Resources** view in the Explorer lists the
+  project's resources by kind. A click opens one in its editor; Export sits
+  on each file, and New Resource, Export All and Refresh in the view's title
+  bar.
 - **Build.** Export resources, Build, Rebuild, Clean and Cancel, as commands
   and as tasks of type `msxdevstudio`. Unsaved project files are saved before a
   build. The build fails if a resource fails to export, even when MSXgl itself
@@ -90,6 +94,8 @@ All are under **MSXDEVStudio:** in the Command Palette.
 | Command | What it does |
 | --- | --- |
 | Open Map beside its Tileset | Opens a map, and the tileset it draws with in the next column |
+| New Resource… | A kind (with the desktop's descriptions), a name and, for the kinds that have one, a mode; the file gets the desktop's defaults and opens in its editor |
+| New Tiled Screen… | A tileset with tile 0 reserved and a one-screen map over it |
 | Open as JSON Text | Opens the active resource as text, beside the editor |
 | Check Toolchain | Runs each tool and reports what was found |
 | Export Resources | Exports `res/` to C headers, as a build does first |
@@ -125,8 +131,9 @@ When you run `claude -p` from a script, close its standard input
   enabled). While a file's JSON text does not parse, its editor shows the
   last valid version, says so, and changes nothing. A tab that is hidden is
   rebuilt when shown again (VS Code frees hidden webviews); what it held was
-  in the document, so nothing is lost. The desktop's Resources panel and its
-  New-resource flows are not in VS Code.
+  in the document, so nothing is lost. The desktop's Resources panel is replaced
+  by the MSX Resources view and the New Resource commands; its thumbnails,
+  image import panel and emulator panel are not in VS Code.
 - **macOS needs native tools.** See Requirements. On macOS, `imgRules`
   (MSXimg), DSK targets (msxtar) and the generated `build.sh` launchers do not
   work. ROM projects do not need them.

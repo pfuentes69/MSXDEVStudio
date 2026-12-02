@@ -95,9 +95,14 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
     **R2 is complete.**
 19. ~~Visual check of the editors~~ Done 2 December: all twelve editors and
     the theme switch checked by the owner in a fresh profile — all OK.
-20. **Next (owner to choose):** the MVP items R2 leaves
-    (R2-CROSS-FILE-DESIGN.md section 9), or an upstream PR of the
-    shared-code improvements (UPSTREAM-ISSUES.md).
+20. ~~MVP items~~ Done 2 December (R2-CROSS-FILE-DESIGN.md section 9):
+    derived refreshes in the host (D12); whole-document edits measured
+    (≈155 ms per stroke on a 1.75 MB map) and made minimal for undo; the MSX
+    Resources view and New Resource / New Tiled Screen on the desktop's
+    shared defaults. 63/63 twice.
+21. **Next (owner to choose):** an upstream PR of the shared-code
+    improvements (UPSTREAM-ISSUES.md), or the panels still missing
+    (thumbnails, image import, emulator).
 
 ## Blockers
 
@@ -282,3 +287,8 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
 - **2026-12-02 (session 2, visual check):** The owner checked all twelve
   desktop editors in VS Code (fresh profile, installed VSIX) and the theme
   switch: all OK. Nothing left running.
+- **2026-12-02 (session 2, MVP items):** D12 (pose → tileset/map refresh in
+  the host, one edit); minimal replacements for every edit (undo 44 → 6 ms
+  on a 1.75 MB map); `shared/msx/new-resource.ts` and the MSX Resources view
+  with New Resource / New Tiled Screen. Integration 63/63 twice, shared and
+  renderer 1592/1592.

@@ -22,12 +22,14 @@ import * as vscode from 'vscode'
 import { randomBytes } from 'node:crypto'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { isAbsolute, join, normalize, relative } from 'node:path'
-import { findResourceFiles } from '../../../../src/main/services/resources'
+import { findResourceFiles, refreshMapMetas, refreshTileset } from '../../../../src/main/services/resources'
 import { parseResource, resourceKindOf, serializeResource } from '../../../../src/shared/msx/resource'
 import { normalizeMap, type MapDoc } from '../../../../src/shared/msx/map'
 import { replayReorders, samePath } from '../../../../src/shared/map-editor'
 import type { TilesReorderEvent } from '../../../../src/shared/tile-editor'
+import type { TilesDoc } from '../../../../src/shared/msx/tile'
 import type { EditedFile, HostToVue, VueEditorState, VueToHost } from '../core/vue-protocol'
+import { minimalReplace } from '../core/documents'
 import { parseVueMessage } from '../core/validate'
 import type { BuildController } from './build'
 import type { ProjectService } from './project'
@@ -317,8 +319,12 @@ export class VueEditorHost implements vscode.Disposable {
       const open = this.openDocument(uri) ?? (existsSync(uri.fsPath) ? await vscode.workspace.openTextDocument(uri) : null)
       if (open?.isDirty) wasDirty.add(path)
       if (open) {
-        if (open.getText() === text) continue
-        edit.replace(uri, new vscode.Range(open.positionAt(0), open.positionAt(open.getText().length)), text)
+        // Only the span that changed: VS Code keeps the replaced text of every
+        // edit for undo, and a whole-document replace of a 1.7 MB map on each
+        // stroke would keep 1.7 MB per stroke (measured in "R2 MVP").
+        const replacement = minimalReplace(open.getText(), text)
+        if (!replacement) continue
+        edit.replace(uri, new vscode.Range(open.positionAt(replacement.start), open.positionAt(replacement.end)), replacement.text)
         changes++
       } else {
         // Created with its text, so it lands complete on disk — as the desktop
@@ -401,6 +407,8 @@ export class VueEditorHost implements vscode.Disposable {
     }
     for (const file of files) if (file.path.endsWith('.map.json')) maps.set(file.path, file.text)
 
+    this.refreshFromPoses(files, landing, shown)
+
     for (const file of files) {
       const kind = resourceKindOf(file.path)
       if (kind !== 'tiles' && kind !== 'btiles') continue
@@ -428,6 +436,71 @@ export class VueEditorHost implements vscode.Disposable {
       }
     }
     return landing
+  }
+
+  /**
+   * D12: a pose file in the batch — an animated tile, a pattern meta-tile — is
+   * copied into the tilesets it is attached to (an animation's first pose, a
+   * meta's tiles) and mirrored by the maps that place it. Those copies are
+   * refreshed here, in the same edit, for every tileset and map shown in a tab,
+   * by the exporter's own refreshes (`refreshTileset`, `refreshMapMetas`)
+   * reading what lands: one undo reverts the pose and its copies together.
+   *
+   * On the desktop each open editor refreshed itself when the pose was saved
+   * (`emitAnimSaved`). Here every webview did, live, so one stroke made a
+   * tileset edit per tab holding it, the second refused as stale and then
+   * repeated (R2 step 4). Closed tilesets and maps are left alone, as on the
+   * desktop: they refresh when they open, and the exporter before every export.
+   */
+  private refreshFromPoses(files: EditedFile[], landing: Map<string, string>, shown: Set<string>): void {
+    const poses = files.map((file) => file.path).filter((path) => {
+      const kind = resourceKindOf(path)
+      return kind === 'anim' || kind === 'metatiles'
+    })
+    const root = this.projects.current?.root
+    if (!poses.length || !root) return
+    const read = (path: string): string | null => landing.get(path) ?? this.currentText(this.uriOf(path))
+    const attached = (paths: string[]): boolean => paths.some((path) => poses.some((pose) => samePath(path, pose)))
+    const open = vscode.workspace.textDocuments
+      .filter((document) => document.uri.scheme === 'file' && shown.has(document.uri.toString()))
+      .map((document) => this.pathOf(document.uri))
+      .filter((path) => !path.startsWith('..'))
+    for (const path of open.filter((candidate) => resourceKindOf(candidate) === 'tiles')) {
+      const text = read(path)
+      if (text === null) continue
+      try {
+        const raw = JSON.parse(text) as { reorderLog?: TilesReorderEvent[] }
+        const parsed = parseResource(path, text)
+        if (parsed.kind !== 'tiles') continue
+        if (!attached([...parsed.doc.animations.map((binding) => binding.path), ...parsed.doc.metas.map((binding) => binding.path)])) continue
+        const before = serializeResource({ kind: 'tiles', doc: { ...parsed.doc, ...(raw.reorderLog ? { reorderLog: raw.reorderLog } : {}) } as TilesDoc })
+        const refreshed = refreshTileset(root, parsed.doc, path, read).doc
+        const after = serializeResource({ kind: 'tiles', doc: { ...refreshed, ...(raw.reorderLog ? { reorderLog: raw.reorderLog } : {}) } as TilesDoc })
+        if (after === before) continue
+        landing.set(path, after)
+        this.log(`Vue editor: ${path} refreshed from ${poses.join(', ')}`)
+      } catch {
+        // A tileset whose text does not parse is left as it is; its editor says so.
+      }
+    }
+    for (const path of open.filter((candidate) => candidate.endsWith('.map.json'))) {
+      const text = read(path)
+      if (text === null) continue
+      try {
+        const raw = JSON.parse(text) as MapDoc & { tilesetReorderSeen?: number }
+        const parsed = parseResource(path, text)
+        if (parsed.kind !== 'map' || !attached(parsed.doc.metas.map((ref) => ref.path))) continue
+        const stamp = typeof raw.tilesetReorderSeen === 'number' ? { tilesetReorderSeen: raw.tilesetReorderSeen } : {}
+        const before = serializeResource({ kind: 'map', doc: { ...parsed.doc, ...stamp } as MapDoc })
+        refreshMapMetas(root, parsed, read)
+        const after = serializeResource({ kind: 'map', doc: { ...(parsed.doc as MapDoc), ...stamp } as MapDoc })
+        if (after === before) continue
+        landing.set(path, after)
+        this.log(`Vue editor: ${path} mirrors refreshed from ${poses.join(', ')}`)
+      } catch {
+        // As above.
+      }
+    }
   }
 
   /** Tells the webview why, and sends the current text of each file so it reloads. */

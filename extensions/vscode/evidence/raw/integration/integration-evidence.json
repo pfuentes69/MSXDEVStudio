@@ -238,8 +238,8 @@
       "media": "emul/rom/demo.rom",
       "note": "Booting. C-BIOS needs ~10 s before the game runs: call emulator_wait with ms 12000."
     },
-    "booted": "Waited 12000 ms of emulated time (clock 0.020 s → 12.042 s).",
-    "settled": "Waited 300 ms of emulated time (clock 17.006 s → 17.322 s).",
+    "booted": "Waited 12000 ms of emulated time (clock 0.000 s → 12.042 s).",
+    "settled": "Waited 300 ms of emulated time (clock 16.986 s → 17.299 s).",
     "satBefore": "01b00: 8f 10 00 01 8f 10 04 07 8f 10 08 0f d0 00 00 00",
     "satAfter": "01b00: 8f 48 00 01 8f 48 04 07 8f 48 08 0f d0 00 00 00",
     "xBefore": 16,
@@ -332,7 +332,7 @@
   },
   "R2s3.confirm": {
     "result": false,
-    "ms": 1
+    "ms": 0
   },
   "R2s3.open": {
     "tiles": 64,
@@ -366,7 +366,8 @@
   },
   "R2s4.poses": {
     "kind": "metatiles",
-    "liveRefresh": true
+    "tilesetEdits": 1,
+    "oneUndo": true
   },
   "R2s4.sheetNew": {
     "tiles": 2,
@@ -399,5 +400,46 @@
   "R2s6.swsprites": {
     "loaded": true,
     "unsupported": []
+  },
+  "R2mvp.wholeDocument": {
+    "level 64x12": {
+      "mapBytes": 9473,
+      "tilesetBytes": 19642,
+      "openMs": 76,
+      "strokeMs": [
+        51,
+        50,
+        51,
+        50,
+        52
+      ],
+      "strokeMedianMs": 51,
+      "undoMs": 4
+    },
+    "big 256x192x3": {
+      "mapBytes": 1747424,
+      "tilesetBytes": 19642,
+      "openMs": 151,
+      "strokeMs": [
+        206,
+        154,
+        152,
+        153,
+        571
+      ],
+      "strokeMedianMs": 154,
+      "undoMs": 33
+    }
+  },
+  "R2mvp.resources": {
+    "kinds": [
+      "tiles",
+      "anim",
+      "sprites",
+      "map",
+      "screen",
+      "sfx"
+    ],
+    "exportStatus": "converted"
   }
 }

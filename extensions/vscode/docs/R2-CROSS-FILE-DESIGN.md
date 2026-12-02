@@ -510,15 +510,44 @@ editor's own Undo worked. Also confirmed:
 - sound effects and music play;
 - the editors follow a light/dark theme switch.
 
-## 9. What R2 leaves for the MVP
+## 9. What R2 left for the MVP, and what was done (2 December)
 
-- **Derived refreshes in one place.** A pose edit made both the tileset tab
-  and the map tab re-resolve the meta-tile, so one stroke became two tileset
-  edits (step 4). The host should do this, like D9.
-- **Whole-document edits** were fine at demo sizes (step 3: about 29 KB, about
-  220 ms per fork). Measure them on a large project before relying on them.
-- **The editors' App-level surfaces** beyond the sheet import (the desktop's
-  Resources panel, its New-resource flows, the emulator panel) are not in
-  VS Code. The MCP tools and VS Code's own explorer cover part of it.
-- **Running the suite** needs the display awake and the test window focused
-  (`caffeinate -d -i`). VS Code's undo command is routed by focus.
+- **Derived refreshes in one place: done (D12).** A pose file in a batch (an
+  animated tile, a pattern meta-tile) is copied into every tileset shown in
+  a tab that attaches it, and mirrored by every map shown in a tab that
+  places it. The host does this in the same edit, through the exporter's own
+  `refreshTileset`/`refreshMapMetas` (`consequences` → `refreshFromPoses`).
+  Those functions gained an optional reader (`ReadText`, default
+  `diskReader`), so the host can make them see the batch's text and open
+  documents; the exporter's behaviour is unchanged. The webviews no longer
+  refresh on their own. The step 4 pose test now checks that one stroke makes
+  exactly one tileset edit, and that one Cmd+Z in the pose tab reverts the
+  pose and the tileset together.
+- **Whole-document edits: measured, and made small.** On a 256 × 192 map
+  with three layers (1.75 MB of text) a fork stroke takes about 155 ms,
+  against 51 ms on the 64 × 12 demo level (median of five, test "R2 MVP:
+  whole-document edits"). That's fast enough. But VS Code keeps the replaced
+  text of every edit for undo, and a whole-document replace would keep
+  1.7 MB per stroke. The host now applies only the span that changed
+  (`minimalReplace`), which also cut that map's undo from 44 ms to 6 ms.
+  Diffing in the webview, to send less, is not needed at these sizes.
+- **Resources in VS Code: done, in VS Code's own controls.** The desktop's
+  Resources panel is not hosted. Instead:
+  - an **MSX Resources** view in the Explorer lists the project by kind,
+    with the desktop's labels and help; a click opens a file in its editor,
+    with Export on each file and New / Export All / Refresh in its title bar;
+  - **New Resource…** picks a kind, a name, and a mode for the kinds that
+    have one;
+  - **New Tiled Screen…** makes a tileset and a one-screen map over it.
+
+  Both write the desktop's own defaults. Those moved from `resourcesStore`
+  and `ResourcesPanel.vue` into `shared/msx/new-resource.ts`, which the
+  desktop store and panel, the extension's commands and its MCP
+  `create_resource` all use. The extension's old approximation (a parse of
+  `{}`, and no screens at all) is gone. Tests: group "R2 MVP: resources".
+- **Still open:** the desktop's thumbnails in the resource list, its image
+  import panel (`imgRules`), and the emulator panel. The MCP tools and VS
+  Code's explorer cover part of this.
+- **Running the suite** still needs the display awake and the test window
+  focused (`caffeinate -d -i`), because VS Code routes its undo command by
+  focus.

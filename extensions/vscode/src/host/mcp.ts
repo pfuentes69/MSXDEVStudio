@@ -25,8 +25,8 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { join } from 'node:path'
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
 import type { FsEntry } from '../../../../src/shared/ipc'
-import { defaultExport, parseResource, RESOURCE_SUFFIXES, resourceKindOf, serializeResource, type ResourceKind } from '../../../../src/shared/msx/resource'
-import { RESOURCE_DIR } from '../../../../src/shared/msx/resource'
+import { parseResource, resourceKindOf, type ResourceKind } from '../../../../src/shared/msx/resource'
+import { newResourcePath, newResourceText } from '../../../../src/shared/msx/new-resource'
 import { createMcpServer, type McpDeps, type RendererCalls, type RendererMethod, type TabInfo } from '../../../../src/main/services/mcp'
 import { requestAllowed } from '../../../../src/main/services/mcp-service'
 import { findResourceFiles, inspectResource } from '../../../../src/main/services/resources'
@@ -210,20 +210,16 @@ export class McpHost implements vscode.Disposable {
           // Not in the prototype's scope; the tool reports "No picture".
           return null as RendererCalls[M]['result']
         case 'createResource': {
+          // The desktop's own defaults (shared/msx/new-resource.ts), screens included.
           const { kind, name } = params as { kind: ResourceKind; name: string }
-          const base = name.replace(/[^A-Za-z0-9_-]/g, '')
-          if (!base) throw new Error(`"${name}" has no letters or digits to name a file with`)
-          if (kind === 'screen') throw new Error('Creating a screen resource is not supported by the VS Code prototype.')
-          const path = `${RESOURCE_DIR}/${base}${RESOURCE_SUFFIXES[kind]}`
+          const path = newResourcePath(kind, name)
           try {
             await stat(join(root(), ...path.split('/')))
             return path as RendererCalls[M]['result']
           } catch {
             // Create it below.
           }
-          const resource = parseResource(path, kind === 'metatiles' ? JSON.stringify({ version: 3 }) : '{}')
-          resource.doc.export = defaultExport(path)
-          await documents.writeText(uriOf(path), serializeResource(resource))
+          await documents.writeText(uriOf(path), newResourceText(kind, path))
           await vscode.commands.executeCommand('vscode.open', uriOf(path))
           return path as RendererCalls[M]['result']
         }
