@@ -137,5 +137,9 @@ When you run `claude -p` from a script, close its standard input
 - **First edit rewrites the whole file.** Saving adds the default keys a
   demo file leaves out, as a desktop save does. Nothing is lost, but the
   first diff covers the whole file.
+- **First launch after installing or updating.** A resource file named on
+  the `code` command line then opens as JSON text, because VS Code has not yet
+  seen the new editor. Use Reopen Editor With…, or open it again; later
+  launches are fine.
 - **One project per window.** One MCP port per window.
 - **Not tested on Windows or Linux.**

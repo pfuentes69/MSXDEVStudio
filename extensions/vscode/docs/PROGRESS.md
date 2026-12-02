@@ -52,9 +52,11 @@ The report is [M1-EVIDENCE.md](M1-EVIDENCE.md).
 7. ~~Theme stylesheet~~ Done 2 December: `src/webview-vue/vscode-theme.css`;
    the editor follows the user's VS Code theme exactly (test `R1.theme`,
    dark → light). 32/32 integration.
-8. **Next:** R1-VUE-SPIKE.md section 5, items 3–4: the desktop's App-level
-   dialogs (sheet import, image import) and why the custom editor did not
-   open by default.
+8. ~~Why the editor opened as text~~ Explained 2 December (R1-VUE-SPIKE.md
+   finding 8): first launch after an install, VS Code's cached
+   contributions; documented, no workaround.
+9. **Next:** R1-VUE-SPIKE.md section 5, item 3: the desktop's App-level
+   dialogs (sheet import, image import) in the webview.
 
 ## Blockers
 

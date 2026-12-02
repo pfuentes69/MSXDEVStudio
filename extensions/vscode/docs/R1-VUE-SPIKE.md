@@ -143,10 +143,18 @@ copy):
 
    Each needs a host component in the webview, or a VS Code-native
    replacement.
-8. **The editor did not open by default.** Started from the command line with
-   the file as an argument, VS Code opened the file as JSON text. Reopen
-   Editor With… worked. Cause not established. The tileset and map editors
-   have the same `priority: default` setting.
+8. **The editor did not open by default** (explained 2 December). VS Code
+   opens a file named on its startup command line using its cached list of
+   extension contributions. On the first launch after the extension is
+   installed or updated, a newly added editor is not in that cache, so the
+   file opens as text. Both failures were first launches: a fresh profile,
+   and the owner's check right after a reinstall that added the sprite
+   editor. On later launches, and for any file opened once the window is
+   running, the sprite editor opens. This was checked by the host's
+   "Vue editor: opened" log line over five launches. A
+   `workbench.editorAssociations` entry also makes the first launch pick it.
+   The extension does not work around it: reopening text tabs on activation
+   would also override JSON tabs the user opened on purpose.
 9. **The security policy needs `style-src 'unsafe-inline'`,** because Vue binds
    `style` attributes (canvas sizes, swatch colours). Scripts stay
    nonce-locked.
@@ -173,7 +181,8 @@ copy):
    Done 2 December (`src/webview-vue/vscode-theme.css`).
 3. Hosts in the webview for the desktop's App-level dialogs, or VS Code
    replacements: sheet import and image import (finding 7).
-4. Finding 8: why the custom editor did not open by default.
+4. ~~Finding 8: why the custom editor did not open by default~~ Explained 2
+   December: VS Code startup behaviour on the first launch after an install.
 5. Then the editors one at a time, each with the same tests as group R1.
 
 ## 6. The tileset and map editors

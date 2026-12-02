@@ -51,6 +51,7 @@ export class VueEditorHost implements vscode.CustomTextEditorProvider, vscode.Di
   }
 
   resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): void {
+    this.log(`Vue editor: opened ${document.uri.fsPath}`)
     const root = vscode.Uri.joinPath(this.extensionUri, 'dist', 'vue')
     panel.webview.options = { enableScripts: true, localResourceRoots: [root] }
     panel.webview.html = pageHtml(panel.webview, root)
