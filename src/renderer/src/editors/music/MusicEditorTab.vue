@@ -49,7 +49,7 @@ import {
   setSpeed
 } from '../../../../shared/music-editor'
 import { musicSetup, musicSetupDone, patchConfigDefines, type MusicSetup } from '../../../../shared/msxgl-config'
-import { isTypingTarget } from '../../commands'
+import { isTypingTarget } from '../../keyboard'
 import Icon from '../../components/Icon.vue'
 import { useProjectStore } from '../../stores/projectStore'
 import { useResourcesStore } from '../../stores/resourcesStore'

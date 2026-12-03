@@ -13,7 +13,7 @@ import { movingCells } from '../../../../shared/msx/meta-owned'
 import { paletteToRgb } from '../../../../shared/msx/palette'
 import { MAX_ANIM_FRAMES } from '../../../../shared/msx/tile-anim'
 import type { MaterialSymbol } from '@material-symbols/font-400'
-import { isTypingTarget } from '../../commands'
+import { isTypingTarget } from '../../keyboard'
 import type { TileTool } from '../../../../shared/tile-editor'
 import Icon from '../../components/Icon.vue'
 import ImportImageDialog from '../../components/ImportImageDialog.vue'
@@ -28,8 +28,8 @@ import { pictureClipboard } from '../picture-clipboard'
 import {
   addFrame,
   animSession,
-  canRedo,
-  canUndo,
+  redoAvailable,
+  undoAvailable,
   copyPose,
   pastePose,
   doc,
@@ -186,7 +186,7 @@ watch(
         <button
           type="button"
           title="Undo (Ctrl+Z)"
-          :disabled="!canUndo(session.history)"
+          :disabled="!undoAvailable(session)"
           @click="undo(session)"
         >
           <Icon name="undo" />
@@ -194,7 +194,7 @@ watch(
         <button
           type="button"
           title="Redo (Ctrl+Y)"
-          :disabled="!canRedo(session.history)"
+          :disabled="!redoAvailable(session)"
           @click="redo(session)"
         >
           <Icon name="redo" />

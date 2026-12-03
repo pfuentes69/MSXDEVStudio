@@ -1,0 +1,13 @@
+**
+!dist/extension.js
+!dist/vue/*.js
+!dist/vue/*.css
+!dist/vue/chunks/*.js
+!dist/vue/assets/*.woff2
+!dist/vue/assets/*.worker-*.js
+!media/**
+!package.json
+!README.md
+!LICENSE
+!THIRD-PARTY-NOTICES.md
+!CHANGELOG.md

@@ -33,6 +33,7 @@ import {
   exitCodeMessage,
   needsFullRebuild,
   parseProblem,
+  removeBuildStamp,
   resolveArtifacts,
   runnableArtifact,
   stripAnsi,
@@ -91,6 +92,12 @@ export class BuildService {
    */
   private busy = false
   private killed = false
+  /**
+   * Cancel pressed before MSXgl was spawned — while the resources export,
+   * which can take a while and which the UI already shows as the build. There
+   * is no process to kill yet, so the build stops when the export ends.
+   */
+  private cancelled = false
   private readonly artifactServer = new ArtifactServer()
 
   // Unlike the other services this one doesn't register its own `build:*`
@@ -109,6 +116,7 @@ export class BuildService {
   async start(command: BuildCommand): Promise<BuildFinished> {
     if (this.busy) throw new Error('A build is already in progress.')
     this.busy = true
+    this.cancelled = false
     try {
       return await this.startInner(command)
     } finally {
@@ -132,6 +140,13 @@ export class BuildService {
     this.deps.emit('build:started', { command })
     const conversions = await this.deps.exportResources()
     this.reportConversions(conversions)
+    // Stopped here, before MSXgl and before the stamp: nothing was compiled,
+    // so out/ is as the last build left it.
+    if (this.cancelled) {
+      const finished: BuildFinished = { ok: false, code: null, artifacts: [], problems: conversionProblems(conversions), message: 'Build canceled.' }
+      this.deps.emit('build:finished', finished)
+      return finished
+    }
 
     // After exportResources — converted resources land as headers and must count.
     const stamp = buildStamp(open.root, open.project)
@@ -151,7 +166,14 @@ export class BuildService {
     const result = await this.run(node, args, open.root, open.project, conversionProblems(conversions))
     // After the build: a rebuild's clean step wipes out/ (stamp included), so a
     // stamp written before the spawn would force full rebuilds forever after.
-    if (command !== 'clean') writeBuildStamp(open.root, stamp)
+    // Not after a cancel: the compiler was killed where it stood, perhaps half
+    // way through writing a `.rel`, which is then newer than its source — the
+    // incremental build (CompileSkipOld) would keep it, and every build after
+    // fail to link until a Rebuild. Without a stamp the next build is a full one.
+    if (command !== 'clean') {
+      if (this.killed) removeBuildStamp(open.root)
+      else writeBuildStamp(open.root, stamp)
+    }
     if (result.ok && webmsx) await this.launchWebmsx(open, result.artifacts)
     return result
   }
@@ -323,7 +345,12 @@ export class BuildService {
   }
 
   kill(): void {
-    if (!this.child) return
+    if (!this.child) {
+      if (!this.busy || this.cancelled) return
+      this.cancelled = true
+      this.deps.emit('build:output', { channel: 'build', lines: ['Terminating build…'] })
+      return
+    }
     this.killed = true
     this.deps.emit('build:output', { channel: 'build', lines: ['Terminating build…'] })
     killTree(this.child)

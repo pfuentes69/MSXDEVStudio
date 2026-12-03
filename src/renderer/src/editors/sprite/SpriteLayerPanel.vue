@@ -5,6 +5,7 @@
  * 16-entry per-line color strip with EC/CC/IC bits in mode 2 — and the
  * size/mode toggles (mode 2→1 and 16→8 warn on real data loss).
  */
+import { ask } from '../dialogs'
 import { computed, ref, watchEffect } from 'vue'
 import { MSX1_COLOR_NAMES, paletteToRgb, type Rgb } from '../../../../shared/msx/palette'
 import {
@@ -135,9 +136,9 @@ function toggleCc(on: boolean): void {
   emit('mutate', updateLayer(props.doc, props.target, (layer) => setLayerCc(layer, on)))
 }
 
-function changeMode(mode: SpriteMode): void {
+async function changeMode(mode: SpriteMode): Promise<void> {
   if (mode === props.doc.mode) return
-  if (modeConversionLossy(props.doc, mode) && !window.confirm('Switching to mode 1 keeps only line 0’s color per layer and drops OR-color blending. Continue?')) return
+  if (modeConversionLossy(props.doc, mode) && !await ask('Switching to mode 1 keeps only line 0’s color per layer and drops OR-color blending. Continue?')) return
   emit('mutate', convertSpriteMode(props.doc, mode))
 }
 
@@ -146,10 +147,10 @@ function setHelpers(helpers: boolean): void {
   emit('mutate', { ...props.doc, export: { ...props.doc.export, helpers } })
 }
 
-function changeGrid(cols: number, rows: number): void {
+async function changeGrid(cols: number, rows: number): Promise<void> {
   if (
     gridShrinkLossy(props.doc, props.target.sprite, cols, rows) &&
-    !window.confirm('Shrinking the grid deletes the hardware sprites outside it, with their pixels. Continue?')
+    !await ask('Shrinking the grid deletes the hardware sprites outside it, with their pixels. Continue?')
   ) {
     return
   }
@@ -158,9 +159,9 @@ function changeGrid(cols: number, rows: number): void {
   emit('selectLayer', 0)
 }
 
-function changeSize(size: SpriteSize): void {
+async function changeSize(size: SpriteSize): Promise<void> {
   if (size === props.doc.size) return
-  if (sizeConversionLossy(props.doc, size) && !window.confirm('Shrinking to 8×8 crops every pattern to its top-left corner and discards the rest. Continue?')) return
+  if (sizeConversionLossy(props.doc, size) && !await ask('Shrinking to 8×8 crops every pattern to its top-left corner and discards the rest. Continue?')) return
   emit('mutate', convertSpriteSize(props.doc, size))
 }
 </script>

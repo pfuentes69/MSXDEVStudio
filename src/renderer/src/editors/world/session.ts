@@ -46,8 +46,18 @@ import { thumbnailUrl } from '../../components/resource-thumbnails'
 import { useResourcesStore } from '../../stores/resourcesStore'
 import { useTabsStore } from '../../stores/tabsStore'
 import { watchResourceFile } from '../external-changes'
+import { undoRoute } from '../undo-route'
 
 export { canRedo, canUndo }
+
+/** Whether the tab's Undo button is enabled: the session's history, or the route's answer. */
+export function undoAvailable(session: WorldSession): boolean {
+  return undoRoute()?.canUndo(session.path) ?? canUndo(session.history)
+}
+
+export function redoAvailable(session: WorldSession): boolean {
+  return undoRoute()?.canRedo(session.path) ?? canRedo(session.history)
+}
 
 export interface WorldSession {
   path: string
@@ -89,7 +99,10 @@ export function worldSession(path: string): WorldSession {
   session.stopWatching = watchResourceFile(path, {
     serialize: () => serializeResource({ kind: 'world', doc: doc(session) }),
     reload: () => void load(session),
-    isDirty: () => session.dirty
+    isDirty: () => session.dirty,
+    markClean: () => {
+      session.dirty = false
+    }
   })
   let pending: ReturnType<typeof setTimeout> | null = null
   // Sticky across a burst: a library map changing must not cancel a room reload already due.
@@ -242,7 +255,10 @@ export function commit(session: WorldSession, next: WorldDoc): void {
   if (next.cells.some((path) => path && !before.has(path))) void reloadRooms(session)
 }
 
+/** The tab's own Undo (button and keyboard); a host that owns the history takes it instead (`undo-route.ts`). */
 export function undo(session: WorldSession): void {
+  const route = undoRoute()
+  if (route) return route.undo(session.path)
   const next = undoHistory(session.history)
   if (next === session.history) return
   session.history = next
@@ -251,6 +267,8 @@ export function undo(session: WorldSession): void {
 }
 
 export function redo(session: WorldSession): void {
+  const route = undoRoute()
+  if (route) return route.redo(session.path)
   const next = redoHistory(session.history)
   if (next === session.history) return
   session.history = next

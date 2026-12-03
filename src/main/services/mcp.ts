@@ -11,7 +11,7 @@
  * - **project & build** — `project_info`, `list_resources`, `export_resources`,
  *   `build`, `get_build_output`, `get_problems`, `list_files`, `read_file`, `write_file`;
  * - **resources** — `read_resource`, `write_resource`, `create_resource`, `preview_resource`;
- * - **run & inspect** — `emulator_start`, `emulator_screenshot`, `emulator_peek`,
+ * - **run & inspect** — `emulator_start`, `emulator_wait`, `emulator_screenshot`, `emulator_peek`,
  *   `emulator_keys`, `emulator_type`, `emulator_tcl`, `emulator_status`, `emulator_stop`;
  * - **the window** — `list_tabs`, `open_file`, `save_all`, `show_message`.
  *
@@ -20,6 +20,7 @@
  * write is refused with a message saying so.
  */
 
+import { createHash } from 'node:crypto'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
@@ -83,7 +84,7 @@ export interface McpDeps {
   /** Takes a screenshot and returns the PNG bytes. */
   emulatorScreenshot(): Promise<Buffer>
   emulatorLog(): string[]
-  /** For `emulator_keys`: waits between press and release. */
+  /** Wall-clock wait: between `emulator_keys`' press and release, and between `emulator_wait`'s clock reads. */
   sleep(ms: number): Promise<void>
 }
 
@@ -184,6 +185,68 @@ function siblingKeys(kind: ResourceKind, raw: unknown): Record<string, unknown> 
 /** A serialized resource with its sibling keys after the document's own, where the editors put them. */
 function withSiblingKeys(serialized: string, siblings: Record<string, unknown>): string {
   return Object.keys(siblings).length ? `${JSON.stringify({ ...JSON.parse(serialized), ...siblings }, null, 2)}\n` : serialized
+}
+
+/**
+ * A file's content revision: the first 16 hex digits of its SHA-256.
+ * `read_file`/`read_resource` return it; `write_file`/`write_resource` take it
+ * back and refuse the write when the file changed since — so an agent never
+ * overwrites an edit it did not see (another agent's, or the user's).
+ */
+export function contentRevision(text: string): string {
+  return createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 16)
+}
+
+const revisionInput = z
+  .string()
+  .optional()
+  .describe('The revision read_file/read_resource returned. When given, the write is refused if the file changed since.')
+
+/** Refuses a write based on a revision the file no longer has. */
+async function assertRevision(deps: McpDeps, path: string, revision: string | undefined): Promise<void> {
+  if (revision === undefined) return
+  const current = (await deps.exists(path)) ? contentRevision(await deps.readFile(path)) : 'absent'
+  if (current !== revision) {
+    throw new Error(
+      `${path} changed since revision ${revision} (it is now ${current}). Read it again, reapply your change, and write with the new revision.`
+    )
+  }
+}
+
+/** The emulated MSX's clock, in seconds (openMSX `machine_info time`). */
+async function emulatedSeconds(deps: McpDeps): Promise<number> {
+  const answer = await deps.emulatorCommand('machine_info time')
+  const seconds = Number.parseFloat(answer)
+  if (!Number.isFinite(seconds)) throw new Error(`openMSX did not report its emulated time (machine_info time answered "${answer}").`)
+  return seconds
+}
+
+/**
+ * `emulator_wait`: sleeps `ms` of wall time — throttled openMSX runs at real
+ * speed — then polls the emulated clock until `ms` of *emulated* time has
+ * passed. A paused or badly lagging emulator gets `max(ms, 5 s)` of extra wall
+ * time and then an error that says how far its clock got, rather than a hang.
+ */
+export async function emulatorWait(deps: McpDeps, ms: number): Promise<string> {
+  const start = await emulatedSeconds(deps)
+  const target = start + ms / 1000
+  await deps.sleep(ms)
+  let waited = ms
+  const limit = ms + Math.max(ms, 5000)
+  let now = await emulatedSeconds(deps)
+  while (now < target) {
+    if (waited >= limit) {
+      throw new Error(
+        `Only ${Math.round((now - start) * 1000)} of ${ms} emulated ms passed in about ${waited} ms. ` +
+          'Is openMSX paused (emulator_tcl "set pause off") or the emulator gone (emulator_status)?'
+      )
+    }
+    const step = Math.min(250, Math.max(20, Math.ceil((target - now) * 1000)))
+    await deps.sleep(step)
+    waited += step
+    now = await emulatedSeconds(deps)
+  }
+  return `Waited ${ms} ms of emulated time (clock ${start.toFixed(3)} s → ${now.toFixed(3)} s).`
 }
 
 /** Refuses when an editor holds unsaved changes to `path`. */
@@ -353,14 +416,16 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
     'read_file',
     {
       title: 'Read file',
-      description: 'A text file in the project, as it is on disk.',
+      description:
+        'A text file in the project, as it is on disk. A second text block gives its revision, which write_file accepts to refuse a stale write.',
       inputSchema: { path: z.string() },
       annotations: { readOnlyHint: true }
     },
     ({ path }) =>
       guarded(async () => {
         requireProject()
-        return text(await deps.readFile(projectPath(path)))
+        const content = await deps.readFile(projectPath(path))
+        return { content: [{ type: 'text', text: content }, { type: 'text', text: `revision: ${contentRevision(content)}` }] }
       })
   )
 
@@ -370,14 +435,16 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
       title: 'Write file',
       description:
         'Writes a text file in the project — C source, a header, a README. An editor showing it reloads. Refused when it is open with unsaved changes. ' +
-        'For a resource (*.tiles.json, *.map.json…) use write_resource, which validates it.',
-      inputSchema: { path: z.string(), content: z.string() }
+        'For a resource (*.tiles.json, *.map.json…) use write_resource, which validates it. ' +
+        'Pass the revision read_file returned to have the write refused if the file changed since.',
+      inputSchema: { path: z.string(), content: z.string(), revision: revisionInput }
     },
-    ({ path, content }) =>
+    ({ path, content, revision }) =>
       guarded(async () => {
         requireProject()
         const target = projectPath(path)
         await assertNotDirty(deps, target)
+        await assertRevision(deps, target, revision)
         await deps.writeFile(target, content)
         return text(`Wrote ${target} (${content.length} characters).`)
       })
@@ -394,7 +461,7 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
         'a map\'s entries for the meta-tiles it places — refreshed from them), its kind, and what its export would refuse, ' +
         'checked against the other files it uses, exactly as export_resources checks it. ' +
         'The keys the IDE keeps beside a document — a map\'s tilesetReorderSeen, a tileset\'s reorderLog — come back as the file has them; ' +
-        'pass them back to write_resource unchanged.',
+        'pass them back to write_resource unchanged. `revision` identifies the file\'s content; pass it to write_resource to refuse a stale write.',
       inputSchema: { path: z.string().describe('e.g. res/level.map.json') },
       annotations: { readOnlyHint: true }
     },
@@ -404,7 +471,7 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
         const target = projectPath(path)
         const raw = await deps.readFile(target)
         const { resource, problems } = deps.inspectResource(target, raw)
-        return text({ kind: resource.kind, problems, doc: JSON.parse(withSiblingKeys(serializeResource(resource), siblingKeys(resource.kind, JSON.parse(raw)))) })
+        return text({ kind: resource.kind, revision: contentRevision(raw), problems, doc: JSON.parse(withSiblingKeys(serializeResource(resource), siblingKeys(resource.kind, JSON.parse(raw)))) })
       })
   )
 
@@ -419,19 +486,22 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
         'and a new file with no "export" key gets the export block create_resource would give it — send "export": null for none. ' +
         'A map\'s tilesetReorderSeen and a tileset\'s reorderLog are kept: yours when the doc has one, the file\'s otherwise. ' +
         'If you rebuild a map\'s grid from scratch in the tileset\'s current numbering, send tilesetReorderSeen set to the last reorderLog entry\'s at (or 0 when the log is empty), or the file\'s older stamp is kept and newer renumberings are replayed over your grid. ' +
-        'An open editor reloads it. Refused when it is open with unsaved changes. Read it first with read_resource and change what you need.',
+        'An open editor reloads it. Refused when it is open with unsaved changes, or when `revision` is given and the file changed since. ' +
+        'Read it first with read_resource and change what you need.',
       inputSchema: {
         path: z.string().describe('e.g. res/level.map.json'),
-        doc: z.record(z.string(), z.unknown()).describe('The resource JSON')
+        doc: z.record(z.string(), z.unknown()).describe('The resource JSON'),
+        revision: revisionInput
       }
     },
-    ({ path, doc }) =>
+    ({ path, doc, revision }) =>
       guarded(async () => {
         requireProject()
         const target = projectPath(path)
         const kind = resourceKindOf(target)
         if (!kind) throw new Error(`${target} is not a resource name — it must end in one of ${Object.values(RESOURCE_SUFFIXES).join(', ')}`)
         await assertNotDirty(deps, target)
+        await assertRevision(deps, target, revision)
         const incoming = parseResource(target, JSON.stringify(doc))
         const existing = await deps.exists(target)
         // What every other way of making a resource does (`create_resource`, the
@@ -455,7 +525,7 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
         const refreshed = deps.inspectResource(target, withSiblingKeys(serializeResource(incoming), siblings)).resource
         const content = withSiblingKeys(serializeResource(refreshed), siblings)
         await deps.writeFile(target, content)
-        return text({ wrote: target, kind, problems: deps.inspectResource(target, content).problems })
+        return text({ wrote: target, kind, revision: contentRevision(content), problems: deps.inspectResource(target, content).problems })
       })
   )
 
@@ -504,14 +574,14 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
       title: 'Start emulator',
       description:
         'Boots the last built ROM (or disk) in an openMSX the agent can inspect, on the project\'s machine. Build first. ' +
-        'C-BIOS takes about 10 seconds before the cartridge runs — wait before screenshots.',
+        'C-BIOS takes about 10 seconds before the cartridge runs — call emulator_wait (ms: 12000) before the first screenshot.',
       inputSchema: { artifact: z.string().optional().describe('A built file, e.g. out/game.rom; the project\'s own when omitted') }
     },
     ({ artifact }) =>
       guarded(async () => {
         requireProject()
         const status = await deps.emulatorStart({ artifact: artifact ? projectPath(artifact) : undefined })
-        return text({ ...status, note: 'Booting. C-BIOS needs ~10 s before the game runs.' })
+        return text({ ...status, note: 'Booting. C-BIOS needs ~10 s before the game runs: call emulator_wait with ms 12000.' })
       })
   )
 
@@ -561,7 +631,9 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
     'emulator_keys',
     {
       title: 'Press keys',
-      description: `Holds keys on the MSX keyboard matrix for a while, then releases them — how to move, jump, fire or start a game. Keys: ${Object.keys(MATRIX_KEYS).join(', ')}.`,
+      description:
+        `Holds keys on the MSX keyboard matrix for a while, then releases them — how to move, jump, fire or start a game. Keys: ${Object.keys(MATRIX_KEYS).join(', ')}. ` +
+        'A game reacts on its next frames: emulator_wait a little (e.g. 300 ms, longer after a screen change) before a screenshot or peek.',
       inputSchema: {
         keys: z.array(z.string()).min(1),
         ms: z.number().int().min(20).max(10000).default(200).describe('How long to hold them')
@@ -579,6 +651,19 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
         for (const [row, mask] of matrix) await deps.emulatorCommand(`keymatrixup ${row} ${mask}`)
         return text(`Held ${keys.join(' + ')} for ${ms} ms.`)
       })
+  )
+
+  server.registerTool(
+    'emulator_wait',
+    {
+      title: 'Wait for emulated time',
+      description:
+        'Lets the emulated MSX run for `ms` milliseconds of its own time, and returns once that much has passed — the way to wait for C-BIOS to boot ' +
+        '(about 12000 ms after emulator_start) or for a game to react to keys before a screenshot or peek. ' +
+        'Use this, not emulator_tcl "after …": Tcl\'s after schedules a callback and returns at once.',
+      inputSchema: { ms: z.number().int().min(1).max(60000).describe('Emulated milliseconds to let pass') }
+    },
+    ({ ms }) => guarded(async () => text(await emulatorWait(deps, ms)))
   )
 
   server.registerTool(
@@ -602,7 +687,7 @@ export function createMcpServer(deps: McpDeps, version: string): McpServer {
       title: 'openMSX command',
       description:
         'Runs any openMSX console (Tcl) command and returns its answer — e.g. "reg pc", "debug read_block memory 0xC000 16", "set throttle off", "reset". ' +
-        'See https://openmsx.org/manual/commands.html.',
+        'See https://openmsx.org/manual/commands.html. Tcl\'s after returns at once; to let time pass use emulator_wait.',
       inputSchema: { command: z.string().min(1), timeoutMs: z.number().int().min(100).max(60000).optional() }
     },
     ({ command, timeoutMs }) => guarded(async () => text((await deps.emulatorCommand(command, timeoutMs)) || '(no output)'))

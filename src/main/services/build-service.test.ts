@@ -7,6 +7,7 @@ import { REAL_MSXGL, emulatorConfigured, hasMsxgl, scratchRoot } from './__fixtu
 import type { BuildFinished, ConversionResult, IpcEvents, OpenProject } from '../../shared/ipc'
 import { defaultProject } from '../../shared/msxproj'
 import { BuildService, type BuildDeps } from './build-service'
+import { buildStamp, needsFullRebuild, writeBuildStamp } from './build'
 import { createProject, resolveNodeBinary, saveProject } from './project'
 
 // The same real MSXgl checkout the other suites use. Never referenced from
@@ -291,6 +292,69 @@ describe('BuildService.kill', () => {
     },
     BUILD_TIMEOUT
   )
+
+  it('leaves the next build a full one: a killed compiler may have left half a .rel newer than its source', async () => {
+    // A build.js that starts writing out/main.rel, as the compiler does, and is killed there.
+    const msxgl = mkdtempSync(join(tmpdir(), 'fake-msxgl-'))
+    tmpDirs.push(msxgl)
+    mkdirSync(join(msxgl, 'engine/script/js'), { recursive: true })
+    writeFileSync(
+      join(msxgl, 'engine/script/js/build.js'),
+      `require('fs').mkdirSync('out', { recursive: true })\nrequire('fs').writeFileSync('out/main.rel', 'XL2\\nH 9 areas')\nconsole.log('compiling')\nsetTimeout(() => {}, 60000)\n`
+    )
+    const open = fakeProject()
+    // A good build before this one: its .rel files, and the stamp that vouches for them.
+    mkdirSync(join(open.root, 'out'), { recursive: true })
+    writeFileSync(join(open.root, 'out/other.rel'), 'XL2\n')
+    writeBuildStamp(open.root, buildStamp(open.root, open.project))
+    expect(needsFullRebuild(open.root, buildStamp(open.root, open.project))).toBe(false)
+
+    const test = harness(open, { msxglPath: () => msxgl, nodeOverride: () => process.execPath })
+    const running = test.service.start('build')
+    for (let i = 0; i < 100 && !test.output().includes('compiling'); i++) await wait(50)
+    test.service.kill()
+    expect((await running).message).toBe('Build canceled.')
+
+    expect(needsFullRebuild(open.root, buildStamp(open.root, open.project)), 'the next build must not trust out/').toBe(true)
+  })
+
+  it('stops a build cancelled while its resources export, before MSXgl starts, and the next build runs', async () => {
+    // A build.js that leaves a mark, so the test can tell whether MSXgl was started at all.
+    const msxgl = mkdtempSync(join(tmpdir(), 'fake-msxgl-'))
+    tmpDirs.push(msxgl)
+    mkdirSync(join(msxgl, 'engine/script/js'), { recursive: true })
+    writeFileSync(join(msxgl, 'engine/script/js/build.js'), `require('fs').writeFileSync('ran', '')\n`)
+    const open = fakeProject()
+    let exportDone!: () => void
+    const exporting = new Promise<void>((resolve) => (exportDone = resolve))
+    const finishedEvents: unknown[] = []
+    const test = harness(open, {
+      msxglPath: () => msxgl,
+      nodeOverride: () => process.execPath,
+      // The export is still running when Cancel is pressed.
+      exportResources: async () => {
+        await exporting
+        return []
+      },
+      emit: (channel, payload) => {
+        if (channel === 'build:finished') finishedEvents.push(payload)
+      }
+    })
+    const running = test.service.start('build')
+    await wait(50)
+    test.service.kill()
+    exportDone()
+    const finished = await running
+
+    expect(finished).toMatchObject({ ok: false, code: null, message: 'Build canceled.' })
+    expect(existsSync(join(open.root, 'ran')), 'MSXgl must not start after a cancel').toBe(false)
+    expect(finishedEvents, 'the Problems panel and the buttons hear it end').toHaveLength(1)
+    expect(test.service.running).toBe(false)
+
+    // The cancel was for that build only.
+    expect((await test.service.start('build')).ok).toBe(true)
+    expect(existsSync(join(open.root, 'ran'))).toBe(true)
+  })
 
   it('is a no-op when nothing is running', () => {
     expect(() => harness({} as OpenProject).service.kill()).not.toThrow()

@@ -1,0 +1,501 @@
+{
+  "name": "msxdevstudio-vscode",
+  "displayName": "MSXDEVStudio for VS Code",
+  "description": "MSX game development with MSXgl in VS Code: the MSXDEVStudio resource editors (tiles, maps, sprites, screens, music\u2026), native builds, openMSX, and MCP tools for AI agents.",
+  "version": "0.1.0",
+  "publisher": "msxdevstudio-local",
+  "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pfuentes69/MSXDEVStudio.git",
+    "directory": "extensions/vscode"
+  },
+  "homepage": "https://github.com/pfuentes69/MSXDEVStudio/tree/main/extensions/vscode#readme",
+  "bugs": {
+    "url": "https://github.com/pfuentes69/MSXDEVStudio/issues"
+  },
+  "engines": {
+    "vscode": "^1.146.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "workspaceContains:**/*.msxproj"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Building, exporting, running openMSX and the MCP server need a trusted workspace. Viewing resources does not."
+    }
+  },
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "msxdevstudio.spritesVue",
+        "displayName": "MSX Sprites (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.sprites.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.tilesVue",
+        "displayName": "MSX Tileset (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.tiles.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.mapVue",
+        "displayName": "MSX Map (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.map.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.posesVue",
+        "displayName": "MSX Poses (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.anim-tiles.json"
+          },
+          {
+            "filenamePattern": "*.meta-tiles.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.sfxVue",
+        "displayName": "MSX Sound Effects (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.sfx.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.musicVue",
+        "displayName": "MSX Music (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.music.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.screenVue",
+        "displayName": "MSX Screen (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.screen.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.worldVue",
+        "displayName": "MSX World (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.world.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.swspritesVue",
+        "displayName": "MSX Software Sprites (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.swsprites.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.btilesVue",
+        "displayName": "MSX Bitmap Tileset (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.btiles.json"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "msxdevstudio.metabVue",
+        "displayName": "MSX Bitmap Meta-tile (desktop editor)",
+        "selector": [
+          {
+            "filenamePattern": "*.meta-btiles.json"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "commands": [
+      {
+        "command": "msxdevstudio.openPrototype",
+        "title": "Open Map beside its Tileset",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.checkToolchain",
+        "title": "Check Toolchain",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.buildMsxhex",
+        "title": "Build MSXhex for this Mac",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.exportResources",
+        "title": "Export Resources",
+        "category": "MSXDEVStudio",
+        "icon": "$(export)"
+      },
+      {
+        "command": "msxdevstudio.build",
+        "title": "Build",
+        "category": "MSXDEVStudio",
+        "icon": "$(tools)"
+      },
+      {
+        "command": "msxdevstudio.rebuild",
+        "title": "Rebuild",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.clean",
+        "title": "Clean",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.run",
+        "title": "Build and Run in openMSX",
+        "category": "MSXDEVStudio",
+        "icon": "$(play)"
+      },
+      {
+        "command": "msxdevstudio.cancelBuild",
+        "title": "Cancel Build",
+        "category": "MSXDEVStudio",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "msxdevstudio.stopEmulator",
+        "title": "Stop openMSX",
+        "category": "MSXDEVStudio",
+        "icon": "$(stop-circle)"
+      },
+      {
+        "command": "msxdevstudio.startMcp",
+        "title": "Start MCP Server",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.stopMcp",
+        "title": "Stop MCP Server",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.writeMcpConfig",
+        "title": "Write .mcp.json for Claude Code",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.showTextSource",
+        "title": "Open as JSON Text",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.newResource",
+        "title": "New Resource\u2026",
+        "category": "MSXDEVStudio",
+        "icon": "$(add)"
+      },
+      {
+        "command": "msxdevstudio.newTiledScreen",
+        "title": "New Tiled Screen\u2026",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.importImage",
+        "title": "Import Image\u2026",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.importSheet",
+        "title": "Import Sheet\u2026",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.refreshResources",
+        "title": "Refresh Resources",
+        "category": "MSXDEVStudio",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "msxdevstudio.exportResource",
+        "title": "Export",
+        "category": "MSXDEVStudio",
+        "icon": "$(export)"
+      },
+      {
+        "command": "msxdevstudio.showOutput",
+        "title": "Show Build Output",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.refreshBuild",
+        "title": "Refresh Build View",
+        "category": "MSXDEVStudio",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "msxdevstudio.revealArtifact",
+        "title": "Reveal in File Manager",
+        "category": "MSXDEVStudio",
+        "icon": "$(folder-opened)"
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "msxdevstudio",
+        "required": [
+          "command"
+        ],
+        "properties": {
+          "command": {
+            "type": "string",
+            "enum": [
+              "build",
+              "rebuild",
+              "clean",
+              "run"
+            ],
+            "description": "The MSXgl build step to run through MSXDEVStudio's build service."
+          }
+        }
+      }
+    ],
+    "configuration": {
+      "title": "MSXDEVStudio",
+      "properties": {
+        "msxdevstudio.msxglPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "MSXgl checkout (the folder holding engine/ and tools/)."
+        },
+        "msxdevstudio.nodePath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "A standalone Node.js executable that runs MSXgl's build scripts. Empty: `node` on PATH. Never VS Code's own executable."
+        },
+        "msxdevstudio.sdccBinDir": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "Folder holding native sdcc, sdasz80 and sdar. Empty on macOS: the folder of `sdcc` on PATH. Empty elsewhere: MSXgl's bundled SDCC."
+        },
+        "msxdevstudio.hex2binPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "Native MSXhex executable. Empty: MSXgl's bundled one (Linux/Windows only)."
+        },
+        "msxdevstudio.openmsxPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "description": "openMSX executable. Empty: `openmsx` on PATH, then /Applications/openMSX.app."
+        },
+        "msxdevstudio.mcp.enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Start the MCP server for agents on activation."
+        },
+        "msxdevstudio.mcp.port": {
+          "type": "number",
+          "default": 47812,
+          "minimum": 1024,
+          "maximum": 65535,
+          "description": "Loopback port of the MCP server (http://127.0.0.1:<port>/mcp). Use a different port per VS Code window."
+        }
+      }
+    },
+    "views": {
+      "msxdevstudio": [
+        {
+          "id": "msxdevstudio.resources",
+          "name": "MSX Resources"
+        },
+        {
+          "id": "msxdevstudio.build",
+          "name": "MSX Build"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "msxdevstudio.newResource",
+          "when": "view == msxdevstudio.resources",
+          "group": "navigation@1"
+        },
+        {
+          "command": "msxdevstudio.exportResources",
+          "when": "view == msxdevstudio.resources",
+          "group": "navigation@2"
+        },
+        {
+          "command": "msxdevstudio.refreshResources",
+          "when": "view == msxdevstudio.resources",
+          "group": "navigation@3"
+        },
+        {
+          "command": "msxdevstudio.newTiledScreen",
+          "when": "view == msxdevstudio.resources",
+          "group": "more@1"
+        },
+        {
+          "command": "msxdevstudio.importImage",
+          "when": "view == msxdevstudio.resources",
+          "group": "more@2"
+        },
+        {
+          "command": "msxdevstudio.importSheet",
+          "when": "view == msxdevstudio.resources",
+          "group": "more@3"
+        },
+        {
+          "command": "msxdevstudio.build",
+          "when": "view == msxdevstudio.build && !msxdevstudio.building",
+          "group": "navigation@1"
+        },
+        {
+          "command": "msxdevstudio.run",
+          "when": "view == msxdevstudio.build && !msxdevstudio.building",
+          "group": "navigation@2"
+        },
+        {
+          "command": "msxdevstudio.cancelBuild",
+          "when": "view == msxdevstudio.build && msxdevstudio.building",
+          "group": "navigation@3"
+        },
+        {
+          "command": "msxdevstudio.stopEmulator",
+          "when": "view == msxdevstudio.build && msxdevstudio.emulatorRunning",
+          "group": "navigation@4"
+        },
+        {
+          "command": "msxdevstudio.rebuild",
+          "when": "view == msxdevstudio.build",
+          "group": "more@1"
+        },
+        {
+          "command": "msxdevstudio.clean",
+          "when": "view == msxdevstudio.build",
+          "group": "more@2"
+        },
+        {
+          "command": "msxdevstudio.showOutput",
+          "when": "view == msxdevstudio.build",
+          "group": "more@3"
+        },
+        {
+          "command": "msxdevstudio.refreshBuild",
+          "when": "view == msxdevstudio.build",
+          "group": "more@4"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "msxdevstudio.exportResource",
+          "when": "view == msxdevstudio.resources && viewItem == msxResource",
+          "group": "inline"
+        },
+        {
+          "command": "msxdevstudio.revealArtifact",
+          "when": "view == msxdevstudio.build && viewItem == msxArtifact",
+          "group": "inline"
+        },
+        {
+          "command": "msxdevstudio.stopEmulator",
+          "when": "view == msxdevstudio.build && viewItem == msxEmulator",
+          "group": "inline"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "msxdevstudio.exportResource",
+          "when": "false"
+        },
+        {
+          "command": "msxdevstudio.revealArtifact",
+          "when": "false"
+        },
+        {
+          "command": "msxdevstudio.buildMsxhex",
+          "when": "isMac"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "msxdevstudio",
+          "title": "MSX",
+          "icon": "media/activity-bar.png"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "msxdevstudio.resources",
+        "contents": "No MSX project here: open a folder that holds an MSXgl project (a .msxproj file)."
+      },
+      {
+        "view": "msxdevstudio.build",
+        "contents": "No MSX project here: open a folder that holds an MSXgl project (a .msxproj file)."
+      }
+    ]
+  },
+  "scripts": {
+    "build": "npm run build:vue && node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json && node ../../node_modules/vue-tsc/bin/vue-tsc.js --noEmit -p tsconfig.webview-vue.json",
+    "test": "node ../../node_modules/vitest/vitest.mjs run",
+    "test:integration": "npm run build:vue && node esbuild.mjs --tests && node dist-test/run-integration.js",
+    "build:tests": "node esbuild.mjs --tests",
+    "package": "npm run build && vsce package --no-dependencies --skip-license --no-rewrite-relative-links",
+    "native-tools": "sh scripts/build-native-tools.sh",
+    "build:vue": "node ../../node_modules/vite/bin/vite.js build -c vite.webview.config.mts"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/vscode": "1.146.0",
+    "@vscode/test-electron": "3.1.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "mocha": "12.0.3"
+  }
+}

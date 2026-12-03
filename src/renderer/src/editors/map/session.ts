@@ -145,6 +145,8 @@ import { useResourcesStore } from '../../stores/resourcesStore'
 import { useTabsStore } from '../../stores/tabsStore'
 import { useTilesetStore } from '../../stores/tilesetStore'
 import { watchResourceFile } from '../external-changes'
+import { undoRoute } from '../undo-route'
+import { ask } from '../dialogs'
 
 /** `.map.json` carries the reorder-seen marker as an extra key `normalizeMap` ignores (see module header). */
 type SavedMap = MapDoc & { tilesetReorderSeen?: number }
@@ -372,7 +374,10 @@ export function mapSession(path: string): MapSession {
       return serializeResource({ kind: 'map', doc: content })
     },
     reload: () => void load(session),
-    isDirty: () => session.dirty
+    isDirty: () => session.dirty,
+    markClean: () => {
+      session.dirty = false
+    }
   })
   void load(session)
   return session
@@ -658,7 +663,7 @@ async function loadFromPath(session: MapSession, path: string): Promise<void> {
   // exists the moment anything else writes to it.
   await useTilesetStore().load(path)
   // Recorded the moment the hold exists: `replayPersistedReorders` below can
-  // throw (it reaches `window.confirm`), and `loadTileset`'s catch then runs
+  // throw (it reaches `ask`), and `loadTileset`'s catch then runs
   // `clearTileset`, which can only give back what it knows about.
   session.heldTilesetPath = path
   session.tileset = useTilesetStore().patternDoc(path)
@@ -731,7 +736,7 @@ async function replayPersistedReorders(session: MapSession): Promise<void> {
   const log = useTilesetStore().reorderLog(doc(session).tileset)
   const result = replayReorders(doc(session), log, session.tilesetReorderSeen)
   if (!result.applied) return
-  const confirmed = window.confirm(
+  const confirmed = await ask(
     `The tileset "${doc(session).tileset}" was reorganized ${result.applied} time${result.applied === 1 ? '' : 's'} ` +
       `since this map was last opened. Renumber this map's tiles to match?`
   )
@@ -1675,13 +1680,13 @@ export function bankSwitchBlocker(session: MapSession, to: 'repeat' | 'banked'):
  * the user asks, not only when painting runs out of room. The same repack as
  * `promoteToBanked`, after the same warning.
  */
-export function switchToBanked(session: MapSession): void {
+export async function switchToBanked(session: MapSession): Promise<void> {
   const blocker = bankSwitchBlocker(session, 'banked')
   if (blocker) {
     session.status = blocker
     return
   }
-  if (!window.confirm(`Switch this screen to banked (three banks of ${MAX_TILES})? ${BANKING_CONSEQUENCES}`)) return
+  if (!await ask(`Switch this screen to banked (three banks of ${MAX_TILES})? ${BANKING_CONSEQUENCES}`)) return
   const { width, height, indices } = renderMapPixels(doc(session), session.tileset!, session.activeLayer)
   const counts = repackBanked(session, indices, width, height)
   if (counts) session.status = `Switched to banked — ${counts}. Each third now has its own tiles.`
@@ -1693,7 +1698,7 @@ export function switchToBanked(session: MapSession): void {
  * nothing on screen changes. Refused, saying how many it would take, when the
  * screen draws more than one set holds.
  */
-export function switchToRepeat(session: MapSession): void {
+export async function switchToRepeat(session: MapSession): Promise<void> {
   const blocker = bankSwitchBlocker(session, 'repeat')
   if (blocker) {
     session.status = blocker
@@ -1710,7 +1715,7 @@ export function switchToRepeat(session: MapSession): void {
     session.status = `This screen draws more different tiles than one set of ${MAX_TILES} holds, so it has to stay banked.`
     return
   }
-  if (!window.confirm(`Switch this screen to one set of ${MAX_TILES}, repeated in all three thirds? ${BANKING_CONSEQUENCES}`)) return
+  if (!await ask(`Switch this screen to one set of ${MAX_TILES}, repeated in all three thirds? ${BANKING_CONSEQUENCES}`)) return
   // Under `reserveTile0` a blank goes first and every index shifts by one, as
   // a replacing import does; an empty cell that was 0 stays the see-through 0.
   const tiles = reserve ? [blankTileEntry(tileset.mode), ...packed.doc.tiles.slice(0, packed.doc.count)] : packed.doc.tiles
@@ -1770,7 +1775,7 @@ export async function fillBankFrom(session: MapSession, bank: number, path: stri
   }
   const rows = `rows ${bank * 8}–${bank * 8 + 7}`
   if (
-    !window.confirm(
+    !await ask(
       `Replace bank ${bank + 1}'s art (${rows}) with a copy of ${fileOf(path)}'s ${result.copied} tiles? ` +
         `The cells there keep their numbers and draw the new art. This is not on the map's undo history.`
     )
@@ -2069,7 +2074,7 @@ export async function removeUnusedTiles(session: MapSession, merge = false): Pro
     return
   }
   const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
-  const ask = [
+  const action = [
     result.removed ? `remove ${plural(result.removed, 'unused tile')}` : '',
     result.merged ? `merge ${plural(result.merged, 'duplicate')}` : ''
   ]
@@ -2085,8 +2090,8 @@ export async function removeUnusedTiles(session: MapSession, merge = false): Pro
   const others = users
     ? ` ${plural(users, 'other file')} drawn with this tileset ${users === 1 ? 'is' : 'are'} renumbered to match and keep ${users === 1 ? 'its' : 'their'} art.`
     : ''
-  const question = `${ask[0].toUpperCase()}${ask.slice(1)}? The tileset is renumbered.${others} This map's undo history starts over.`
-  if (!window.confirm(question)) return
+  const question = `${action[0].toUpperCase()}${action.slice(1)}? The tileset is renumbered.${others} This map's undo history starts over.`
+  if (!await ask(question)) return
   publishRenumbered(session, result.doc, result.mapping)
   session.status = `${done} — ${result.doc.count} tiles left.`
 }
@@ -2098,7 +2103,7 @@ export async function removeUnusedTiles(session: MapSession, merge = false): Pro
  * other map drawn with this tileset would show wrong art, and the tileset's
  * flags and named blocks are cleared, both naming tiles by number.
  */
-export function rebuildBanks(session: MapSession): void {
+export async function rebuildBanks(session: MapSession): Promise<void> {
   const blocker = housekeepingBlocker(session) ?? repackBlocker(session)
   if (blocker) {
     session.status = blocker
@@ -2108,7 +2113,7 @@ export function rebuildBanks(session: MapSession): void {
     session.status = 'This tileset is not banked.'
     return
   }
-  if (!window.confirm(REBUILD_PROMPT)) return
+  if (!await ask(REBUILD_PROMPT)) return
   const { width, height, indices } = renderMapPixels(doc(session), session.tileset!, session.activeLayer)
   const counts = repackBanked(session, indices, width, height)
   if (counts) session.status = `Rebuilt — ${counts}.`
@@ -2206,7 +2211,7 @@ export async function importPicture(
       if (!placed.refused) {
         const others = elsewhere.users.length ? ' Other files drawn with this tileset are renumbered to match.' : ''
         if (
-          !window.confirm(
+          !await ask(
             `To make room, ${freed.removed} tile${freed.removed === 1 ? '' : 's'} only the replaced cells used ` +
               `will be removed and the tileset renumbered.${others} This map's undo history starts over. Import?`
           )
@@ -2238,14 +2243,14 @@ export async function importPicture(
  * to banked, or rebuilding the banks it has — after asking. `refused` is why
  * the picture did not fit as it is, or null when banks were asked for.
  */
-function bankPicture(
+async function bankPicture(
   session: MapSession,
   pixels: ArrayLike<number>,
   base: { width: number; height: number },
   cols: number,
   rows: number,
   refused: string | null
-): boolean {
+): Promise<boolean> {
   const why = refused ? `${refused} ` : ''
   const repack = repackBlocker(session)
   if (repack !== null) {
@@ -2255,7 +2260,7 @@ function bankPicture(
   const prompt = isBanked(session.tileset!)
     ? `${why}Rebuild the three banks from the screen with the picture on it? ${REBUILD_CONSEQUENCES}`
     : `${why}Switch this screen to banked (three banks of ${MAX_TILES}) and import it there? ${BANKING_CONSEQUENCES}`
-  if (!window.confirm(prompt)) {
+  if (!await ask(prompt)) {
     session.status = refused ?? 'Import cancelled — the screen is unchanged.'
     return false
   }
@@ -2673,7 +2678,7 @@ export function selectLayer(session: MapSession, index: number): void {
  * tile layer again. Turning it on clears the layer's grid, so a layer with
  * tiles on it asks first.
  */
-export function setIndexed(session: MapSession, index: number, on: boolean): void {
+export async function setIndexed(session: MapSession, index: number, on: boolean): Promise<void> {
   const current = doc(session)
   const layer = current.layers[index]
   if (!layer || isIndexedLayer(layer) === on) return
@@ -2683,7 +2688,7 @@ export function setIndexed(session: MapSession, index: number, on: boolean): voi
       return
     }
     const painted = layer.data.filter((tile) => tile !== 0).length
-    if (painted && !window.confirm(`"${layer.name}" has ${painted} painted cell${painted === 1 ? '' : 's'}. An indexed layer is its meta-tiles only — clear them?`)) return
+    if (painted && !await ask(`"${layer.name}" has ${painted} painted cell${painted === 1 ? '' : 's'}. An indexed layer is its meta-tiles only — clear them?`)) return
   }
   const next = setLayerIndexedPure(current, index, on)
   commit(session, next)
@@ -2796,12 +2801,20 @@ function swapTileEdits(session: MapSession, edits: TileEdit[] | undefined): Tile
   return displaced
 }
 
-/** Undo while something floats takes the float back, and nothing else: it was the last thing done. */
+/**
+ * Undo while something floats takes the float back, and nothing else: it was
+ * the last thing done, and it is not in the document. Otherwise a host that
+ * owns the history takes it (`undo-route.ts`): there a fork or an edit stroke
+ * is one undo step across the map and its tileset, so the slot-level guard
+ * below (`swapTileEdits`) is the host's to keep.
+ */
 export function undo(session: MapSession): void {
   if (session.float) {
     cancelFloat(session)
     return
   }
+  const route = undoRoute()
+  if (route) return route.undo(session.path)
   if (!canUndo(session.history)) return
   const leaving = session.history.present
   const displaced = swapTileEdits(session, leaving.tileEdits)
@@ -2816,7 +2829,10 @@ export function undo(session: MapSession): void {
 }
 
 export function redo(session: MapSession): void {
-  if (session.float || !canRedo(session.history)) return
+  if (session.float) return
+  const route = undoRoute()
+  if (route) return route.redo(session.path)
+  if (!canRedo(session.history)) return
   const entering = session.history.future[0]
   const displaced = swapTileEdits(session, entering.tileEdits)
   if (displaced === null) return
@@ -2828,6 +2844,17 @@ export function redo(session: MapSession): void {
 }
 
 export { canRedo, canUndo }
+
+/** Whether the tab's Undo button is enabled: a float to take back, the session's history, or the route's answer. */
+export function undoAvailable(session: MapSession): boolean {
+  if (session.float) return true
+  return undoRoute()?.canUndo(session.path) ?? canUndo(session.history)
+}
+
+export function redoAvailable(session: MapSession): boolean {
+  if (session.float) return false
+  return undoRoute()?.canRedo(session.path) ?? canRedo(session.history)
+}
 
 // ── placed meta-tiles ───────────────────────────────────────────────────────
 

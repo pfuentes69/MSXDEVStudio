@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-test/
+.vscode-test/
+.work/
+.native/
+*.vsix
+
+
+# Evidence logs are part of the M1 report (the root ignores *.log)
+!evidence/**/*.log

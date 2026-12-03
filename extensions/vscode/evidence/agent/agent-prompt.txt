@@ -1,0 +1,8 @@
+You are working on the MSX1 game project open in VS Code, through the msxdevstudio-vscode MCP tools only.
+
+Task:
+1. Make the sky in the game dark red instead of blue. Do it by editing the tileset resource (res/tiles.tiles.json) with read_resource/write_resource — not by changing C code. The sky is the tile the C code calls T_SKY.
+2. Build the ROM. If the build fails, read the problems, fix the cause in the C source with read_file/write_file (pass the revision you read), and build again until it succeeds with no export failures.
+3. Run the ROM in the inspectable emulator. Wait for C-BIOS to boot (about 12 seconds), start the game (SPACE), then hold RIGHT for about 1.5 seconds.
+4. Verify, with evidence from the emulator rather than assumptions: (a) the sky is dark red on screen (screenshot) and in VRAM (the SCREEN 2 colour table for that tile starts at 0x2000 + tile*8); (b) the player moved right (the sprite attribute table at VRAM 0x1B00: byte 1 of each 4-byte entry is X) — compare before and after.
+5. Stop the emulator and report concisely: what you changed (files), the build result and ROM path, and what you verified with which evidence. Say explicitly what you could not verify (for example sound).

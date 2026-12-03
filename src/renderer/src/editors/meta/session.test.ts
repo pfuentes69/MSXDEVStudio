@@ -228,7 +228,7 @@ describe('reserving tile 0 on a tileset that already holds art', () => {
     paint(session, [{ x: 0, y: 0 }])
     const painted = frameTileAt(doc(session), 0, 0, 0)
 
-    reserveBitmapTile0(session)
+    await reserveBitmapTile0(session)
     const tiles = useTilesetStore().bitmapDoc(TILES)!
     expect(tiles.reserveTile0).toBe(true)
     expect([...tileImage(tiles, 0)].every((p) => p === 0)).toBe(true)
@@ -241,7 +241,7 @@ describe('reserving tile 0 on a tileset that already holds art', () => {
     const session = metaSession(META)
     await settled()
 
-    reserveBitmapTile0(session)
+    await reserveBitmapTile0(session)
     expect(useTilesetStore().bitmapDoc(TILES)!.reserveTile0).toBe(false)
     expect(session.status).toMatch(/full/)
   })

@@ -286,11 +286,27 @@ export function loadWorldRooms(root: string, doc: WorldDoc): Map<string, LoadedR
 }
 
 /** A pattern tileset as its file says, or null when it is not one or cannot be read. */
-function readTileset(root: string, path: string): TilesDoc | null {
-  const abs = insideRoot(root, path)
-  if (!abs || !existsSync(abs)) return null
+/**
+ * How the refreshes below read another file, by project-relative path: its
+ * text, or null when it does not exist. The exporter reads the disk; a host
+ * whose files can hold unsaved edits (the VS Code extension's documents)
+ * passes its own, so a refresh sees what the user sees.
+ */
+export type ReadText = (relative: string) => string | null
+
+/** The disk, inside `root`. */
+export function diskReader(root: string): ReadText {
+  return (relative) => {
+    const abs = insideRoot(root, relative)
+    return abs && existsSync(abs) ? readFileSync(abs, 'utf-8') : null
+  }
+}
+
+function readTileset(root: string, path: string, read: ReadText = diskReader(root)): TilesDoc | null {
+  const text = read(path)
+  if (text === null) return null
   try {
-    const parsed = parseResource(path, readFileSync(abs, 'utf-8'))
+    const parsed = parseResource(path, text)
     return parsed.kind === 'tiles' ? parsed.doc : null
   } catch {
     return null
@@ -345,7 +361,7 @@ export function generatedSourceModules(root: string): string[] {
  * A meta that cannot be read keeps the mirror it had: the map still exports,
  * and `validateResource` is what complains about a meta that is genuinely gone.
  */
-function refreshMapMetas(root: string, resource: ResourceDoc): void {
+export function refreshMapMetas(root: string, resource: ResourceDoc, read: ReadText = diskReader(root)): void {
   if (resource.kind !== 'map' || !resource.doc.metas.length) return
   // Read and refreshed once, and only if some meta owns its pixels: its tiles
   // are what its attachment there resolves to *now*, by the same refresh the
@@ -354,17 +370,17 @@ function refreshMapMetas(root: string, resource: ResourceDoc): void {
   const refreshedTileset = (): TilesDoc | null => {
     if (tileset !== undefined) return tileset
     const path = (resource.doc as MapDoc).tileset
-    const read = readTileset(root, path)
-    tileset = read ? refreshTileset(root, read, path).doc : null
+    const held = readTileset(root, path, read)
+    tileset = held ? refreshTileset(root, held, path, read).doc : null
     return tileset
   }
   resource.doc = {
     ...resource.doc,
     metas: resource.doc.metas.map((ref) => {
-      const abs = insideRoot(root, ref.path)
-      if (!abs || !existsSync(abs)) return ref
+      const text = read(ref.path)
+      if (text === null) return ref
       try {
-        const parsed = parseResource(ref.path, readFileSync(abs, 'utf-8'))
+        const parsed = parseResource(ref.path, text)
         if (parsed.kind === 'metatiles') {
           const binding = refreshedTileset()?.metas.find((candidate) => candidate.path === ref.path) ?? null
           return metaRefFrom(ref.path, parsed.doc, defaultExport(ref.path).name, binding)
@@ -431,18 +447,18 @@ function posesProblem(
  * would be whatever the tileset file last recorded, and a map drawn with them
  * would show the old art with no sign anything was wrong.
  */
-function refreshTileMetas(root: string, doc: TilesDoc, tilesetPath: string): { doc: TilesDoc; problems: string[] } {
+function refreshTileMetas(root: string, doc: TilesDoc, tilesetPath: string, read: ReadText = diskReader(root)): { doc: TilesDoc; problems: string[] } {
   if (!doc.metas.length) return { doc, problems: [] }
   const loaded = new Map<string, LoadedMeta>()
   const problems: string[] = []
   for (const binding of doc.metas) {
-    const abs = insideRoot(root, binding.path)
-    if (!abs || !existsSync(abs)) {
+    const text = read(binding.path)
+    if (text === null) {
       loaded.set(binding.path, `Meta-tile ${binding.path} is attached but missing — restore it, or detach it in the tile editor`)
       continue
     }
     try {
-      const parsed = parseResource(binding.path, readFileSync(abs, 'utf-8'))
+      const parsed = parseResource(binding.path, text)
       if (parsed.kind !== 'metatiles') {
         loaded.set(binding.path, `${binding.path} is attached as a meta-tile but is not one`)
         continue
@@ -469,9 +485,9 @@ function refreshTileMetas(root: string, doc: TilesDoc, tilesetPath: string): { d
 }
 
 /** Everything attached to a tileset, re-read: its metas first (they may move windows), then its animations. */
-function refreshTileset(root: string, doc: TilesDoc, tilesetPath: string): { doc: TilesDoc; problems: string[] } {
-  const metas = refreshTileMetas(root, doc, tilesetPath)
-  const anims = refreshAnimBindings(root, metas.doc, tilesetPath)
+export function refreshTileset(root: string, doc: TilesDoc, tilesetPath: string, read: ReadText = diskReader(root)): { doc: TilesDoc; problems: string[] } {
+  const metas = refreshTileMetas(root, doc, tilesetPath, read)
+  const anims = refreshAnimBindings(root, metas.doc, tilesetPath, read)
   return { doc: anims.doc, problems: [...metas.problems, ...anims.problems] }
 }
 
@@ -487,7 +503,7 @@ function refreshTileset(root: string, doc: TilesDoc, tilesetPath: string): { doc
  * generated C names the animation's tables, and a stale mirror would export
  * cleanly and then fail to link.
  */
-function refreshAnimBindings(root: string, tiles: TilesDoc, tilesetPath: string): { doc: TilesDoc; problems: string[] } {
+function refreshAnimBindings(root: string, tiles: TilesDoc, tilesetPath: string, read: ReadText = diskReader(root)): { doc: TilesDoc; problems: string[] } {
   if (!tiles.animations.length) return { doc: tiles, problems: [] }
   const problems: string[] = []
   const loaded = new Map<string, TileAnimDoc>()
@@ -495,13 +511,13 @@ function refreshAnimBindings(root: string, tiles: TilesDoc, tilesetPath: string)
   const animations = doc.animations.map((binding) => {
     // A meta-tile's window: `refreshTileMetas` has already brought it up to date.
     if (isMetaPath(binding.path)) return binding
-    const abs = insideRoot(root, binding.path)
-    if (!abs || !existsSync(abs)) {
+    const text = read(binding.path)
+    if (text === null) {
       problems.push(`Animation ${binding.path} is attached but missing — restore it, or detach it in the tile editor`)
       return binding
     }
     try {
-      const parsed = parseResource(binding.path, readFileSync(abs, 'utf-8'))
+      const parsed = parseResource(binding.path, text)
       if (parsed.kind !== 'anim') {
         problems.push(`${binding.path} is attached as an animation but is not one`)
         return binding

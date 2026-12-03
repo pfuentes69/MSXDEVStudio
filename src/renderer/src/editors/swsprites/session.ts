@@ -38,6 +38,7 @@ import {
 } from '../../../../shared/msx/swsprite'
 import { useTabsStore } from '../../stores/tabsStore'
 import { watchResourceFile } from '../external-changes'
+import { undoRoute } from '../undo-route'
 
 /** `bitmapToolPoints`' four, plus the eyedropper this editor adds on top of them. */
 export type SwTool = TileTool | 'pick'
@@ -102,7 +103,10 @@ export function swSpriteSession(path: string): SwSpriteSession {
   session.stopWatching = watchResourceFile(path, {
     serialize: () => serializeResource({ kind: 'swsprites', doc: session.history.present }),
     reload: () => void load(session),
-    isDirty: () => session.dirty
+    isDirty: () => session.dirty,
+    markClean: () => {
+      session.dirty = false
+    }
   })
   void load(session)
   return session
@@ -178,13 +182,18 @@ function clampSelection(session: SwSpriteSession): void {
   session.frame = open ? Math.max(0, Math.min(session.frame, open.frames - 1)) : 0
 }
 
+/** The tab's own Undo (button and keyboard); a host that owns the history takes it instead (`undo-route.ts`). */
 export function undo(session: SwSpriteSession): void {
+  const route = undoRoute()
+  if (route) return route.undo(session.path)
   session.history = undoHistory(session.history)
   clampSelection(session)
   markDirty(session)
 }
 
 export function redo(session: SwSpriteSession): void {
+  const route = undoRoute()
+  if (route) return route.redo(session.path)
   session.history = redoHistory(session.history)
   clampSelection(session)
   markDirty(session)
@@ -192,6 +201,15 @@ export function redo(session: SwSpriteSession): void {
 
 export const canUndo = historyCanUndo
 export const canRedo = historyCanRedo
+
+/** Whether the tab's Undo button is enabled: the session's history, or the route's answer. */
+export function undoAvailable(session: SwSpriteSession): boolean {
+  return undoRoute()?.canUndo(session.path) ?? historyCanUndo(session.history)
+}
+
+export function redoAvailable(session: SwSpriteSession): boolean {
+  return undoRoute()?.canRedo(session.path) ?? historyCanRedo(session.history)
+}
 
 // ── drawing ─────────────────────────────────────────────────────────────────
 

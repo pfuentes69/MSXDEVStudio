@@ -12,8 +12,8 @@ import {
   resourceKindOf,
   type ResourceKind
 } from '../../../shared/msx/resource'
-import { BITMAP_MODES, MODES, TILE_MODES, type ScreenMode } from '../../../shared/msx/modes'
-import { SW_MODES } from '../../../shared/msx/swsprite'
+import { MODES, type ScreenMode } from '../../../shared/msx/modes'
+import { newResourceModes, RESOURCE_KIND_HELP, RESOURCE_KIND_LABELS } from '../../../shared/msx/new-resource'
 import { useProjectStore } from '../stores/projectStore'
 import { useResourcesStore } from '../stores/resourcesStore'
 import Icon from './Icon.vue'
@@ -37,41 +37,11 @@ const newMode = ref<ScreenMode>('sc2')
  * loud — `btiles` in particular is where SCREEN 3 tiles and chunky software
  * sprites live, which nobody guesses.
  */
-const KIND_LABELS: Record<ResourceKind, string> = {
-  tiles: 'tiles — SCREEN 1/2/4 patterns',
-  btiles: 'tiles — SCREEN 3 blocks / MSX2 bitmap',
-  metatiles: 'meta-tiles',
-  metabtiles: 'meta-tiles (bitmap)',
-  anim: 'animated tile',
-  sprites: 'sprites — hardware',
-  swsprites: 'sprites — software, any size',
-  map: 'map',
-  screen: 'screen / playfield',
-  sfx: 'sound effects',
-  music: 'music',
-  world: 'world — a grid of rooms'
-}
+const KIND_LABELS = RESOURCE_KIND_LABELS
 
 const label = (kind: string): string => KIND_LABELS[kind as ResourceKind] ?? kind
 
-/** One line each, because the suffix names are not self-explanatory and the modal has room. */
-const KIND_HELP: Record<ResourceKind, string> = {
-  tiles: '8×8 patterns with colour attributes, for SCREEN 1, 2 and 4. Two colours per row.',
-  btiles: 'A bank of small images addressed by number — SCREEN 3 blocks, or MSX2 bitmap tiles. One size for the whole bank.',
-  metatiles:
-    'One design bigger than a tile — a tree, a door, a torch — with its own art, poses and flags. Attach it to tilesets; maps drawn with them place it.',
-  metabtiles: 'The same, over a bitmap tileset.',
-  anim: 'Poses and timing for a tile (or a small block of tiles) that animates — water, a coin, a torch. Attach it to a tileset and every cell showing it animates.',
-  sprites: 'Hardware sprites: 8×8 or 16×16, one colour per plane, four or eight per scanline.',
-  swsprites:
-    'Software sprites: drawn into the picture, so any size, any colours, no per-line limit. Each character has its own size and its own animation frames.',
-  map: 'A grid of tile indices — one screen, or a world to scroll around.',
-  screen: 'A picture: import one and convert it, or draw it here. SCREEN 3 and the MSX2 bitmap modes.',
-  sfx: 'An ayFX sound-effect bank.',
-  music: 'Background music for the PSG: songs drawn on a piano roll, with ready-made instruments and beats. Plays alongside the sound effects.',
-  world:
-    'Flip-screen rooms on a grid — an overworld, its dungeons. Each room is a map that draws itself, any size; the world links them with neighbours and doors, and numbers their entities alike. Make as many as you like.'
-}
+const KIND_HELP = RESOURCE_KIND_HELP
 
 /**
  * The modes a new resource of this kind can target — and the reason this picker
@@ -82,16 +52,7 @@ const KIND_HELP: Record<ResourceKind, string> = {
  * Kinds with no mode (maps, bitmap meta-tiles, sprites, sfx, music) take it from
  * what they reference, so they get no picker.
  */
-const modeOptions = computed<readonly ScreenMode[]>(() => {
-  // An animation stores its poses as tile bytes, and so does a meta-tile that
-  // owns its pixels: both are born in a tile mode.
-  if (newKind.value === 'tiles' || newKind.value === 'anim' || newKind.value === 'metatiles') return TILE_MODES
-  if (newKind.value === 'btiles' || newKind.value === 'screen') return BITMAP_MODES
-  // Software sprites work in every mode that has pixels, which is a wider set
-  // than either of the others: they are drawn *into* the picture, whatever it is.
-  if (newKind.value === 'swsprites') return SW_MODES
-  return []
-})
+const modeOptions = computed<readonly ScreenMode[]>(() => newResourceModes(newKind.value))
 
 watch(modeOptions, (modes) => {
   if (modes.length && !modes.includes(newMode.value)) newMode.value = modes[0]

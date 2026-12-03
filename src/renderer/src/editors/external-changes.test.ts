@@ -8,7 +8,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetExternalWatches, watchResourceFile } from './external-changes'
+import { resetExternalWatches, watchedResourcesAt, watchResourceFile } from './external-changes'
 
 let files: Record<string, string>
 let pushed: ((payload: unknown) => void)[]
@@ -122,5 +122,20 @@ describe('watchResourceFile', () => {
     for (const handler of pushed) handler({ type: 'unlink', path: 'res/a.json' })
     await new Promise((resolve) => setTimeout(resolve, 140))
     expect(state.reloads).toBe(0)
+  })
+})
+
+describe('watchedResourcesAt', () => {
+  it('lists what each editor registered for a path, until it lets go', () => {
+    const first = { serialize: () => 'A', reload: vi.fn(), isDirty: () => false, markClean: vi.fn() }
+    const second = { serialize: () => 'B', reload: vi.fn(), isDirty: () => true }
+    const stopFirst = watchResourceFile('res/a.json', first)
+    const stopSecond = watchResourceFile('res/a.json', second)
+    expect(watchedResourcesAt('res/a.json')).toEqual([first, second])
+    expect(watchedResourcesAt('res/other.json')).toEqual([])
+    stopFirst()
+    expect(watchedResourcesAt('res/a.json')).toEqual([second])
+    stopSecond()
+    expect(watchedResourcesAt('res/a.json')).toEqual([])
   })
 })

@@ -354,11 +354,11 @@ describe('the Repeat/Banked switch', () => {
     const session = await screen(40, true)
     const before = renderMapPixels(doc(session), session.tileset!, 0).indices
 
-    switchToBanked(session)
+    await switchToBanked(session)
     expect(isBanked(session.tileset!)).toBe(true)
     expect(renderMapPixels(doc(session), session.tileset!, 0).indices).toEqual(before)
 
-    switchToRepeat(session)
+    await switchToRepeat(session)
     expect(isBanked(session.tileset!)).toBe(false)
     expect(session.tileset!.reserveTile0).toBe(true)
     expect(renderMapPixels(doc(session), session.tileset!, 0).indices).toEqual(before)
@@ -380,7 +380,7 @@ describe('the Repeat/Banked switch', () => {
     expect(isBanked(session.tileset!)).toBe(true)
     confirm.mockClear()
 
-    switchToRepeat(session)
+    await switchToRepeat(session)
     expect(isBanked(session.tileset!)).toBe(true)
     expect(confirm).not.toHaveBeenCalled()
     expect(session.status).toMatch(/has to stay banked/)
@@ -388,7 +388,7 @@ describe('the Repeat/Banked switch', () => {
 
   it('fills a bank from another tileset, and copies it again on Reload once that tileset changed', async () => {
     const session = await screen(10)
-    switchToBanked(session)
+    await switchToBanked(session)
     const SOURCE = 'res/source.tiles.json'
     const sourceWith = (first: number): string =>
       serializeResource({ kind: 'tiles', doc: normalizeTiles({ mode: 'sc2', count: 3, tiles: [art(0), art(first), art(first + 1)] }) })
@@ -416,7 +416,7 @@ describe('the Repeat/Banked switch', () => {
     const session = await screen(10)
     confirm.mockReturnValue(false)
     const before = session.tileset
-    switchToBanked(session)
+    await switchToBanked(session)
     expect(session.tileset).toBe(before)
   })
 })

@@ -56,6 +56,7 @@ import {
   promotionBlocker,
   pruneMapSessions,
   redo,
+  redoAvailable,
   reloadTileset,
   renderMapPixels,
   resize,
@@ -69,6 +70,7 @@ import {
   setPaintWrite,
   setTileset,
   undo,
+  undoAvailable,
   type MapSession
 } from './session'
 // The tile editor's session, for the two-tabs cases: the map rewrites or
@@ -77,6 +79,7 @@ import { pruneTileSessions, tileSession, undo as undoTile } from '../tile/sessio
 import { useResourcesStore } from '../../stores/resourcesStore'
 import { useTilesetStore } from '../../stores/tilesetStore'
 import { resetExternalWatches } from '../external-changes'
+import { setUndoRoute } from '../undo-route'
 
 const MAP = 'res/level.map.json'
 const TILES = 'res/main.tiles.json'
@@ -1790,5 +1793,34 @@ describe('a file that appears under an open tab', () => {
     expect(doc(session).tileset).toBe(TILES)
     expect(canPaint(session)).toBe(true)
     expect(session.mode).toBe('paint')
+  })
+})
+
+describe('a host that owns the history (undo-route.ts)', () => {
+  it('takes Undo, Redo and the buttons, and the session history is left alone', async () => {
+    const session = await openMap()
+    setMode(session, 'paint')
+    beginPaint(session, 'fg')
+    extendPaint(session, { x: 0, y: 0 }, { x: 1, y: 0 })
+    endPaint(session)
+    const calls: string[] = []
+    setUndoRoute({
+      undo: (path) => calls.push(`undo ${path}`),
+      redo: (path) => calls.push(`redo ${path}`),
+      canUndo: () => false,
+      canRedo: () => true
+    })
+    try {
+      const before = doc(session)
+      undo(session)
+      redo(session)
+      expect(calls).toEqual([`undo ${MAP}`, `redo ${MAP}`])
+      expect(doc(session)).toBe(before)
+      expect(undoAvailable(session)).toBe(false)
+      expect(redoAvailable(session)).toBe(true)
+    } finally {
+      setUndoRoute(null)
+    }
+    expect(undoAvailable(session)).toBe(true)
   })
 })

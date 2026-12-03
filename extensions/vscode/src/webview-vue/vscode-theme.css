@@ -1,0 +1,46 @@
+/*
+ * The desktop editors' colours, taken from the user's VS Code theme.
+ *
+ * The desktop styles every editor through the --color-* variables in
+ * theme.css (its own light and dark values). Here the same names point at
+ * the --vscode-* variables VS Code sets on every webview, so an editor follows
+ * whatever theme the user runs, high contrast included, with no change to the
+ * editor. Loaded after theme.css; the selector list matches theme.css's
+ * `:root[data-theme='light']` so it wins in both modes.
+ *
+ * Picked by what each variable paints in the editors, not by its name:
+ * --color-accent fills the active tool button (white text on it), so it is
+ * VS Code's button colour; --color-bg-tab-inactive is the background of
+ * inputs, selects and the transparency checkerboard, so it is the input
+ * colour.
+ */
+
+:root,
+:root[data-theme='light'],
+:root[data-theme='dark'] {
+  --color-bg: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+  --color-bg-activitybar: var(--vscode-activityBar-background);
+  --color-bg-sidebar: var(--vscode-sideBar-background, var(--vscode-editor-background));
+  --color-bg-editor: var(--vscode-editor-background);
+  --color-bg-panel: var(--vscode-panel-background, var(--vscode-editor-background));
+  --color-bg-tab-active: var(--vscode-tab-activeBackground, var(--vscode-editor-background));
+  --color-bg-tab-inactive: var(--vscode-input-background, var(--vscode-tab-inactiveBackground));
+  --color-bg-statusbar: var(--vscode-statusBar-background);
+  --color-bg-hover: var(--vscode-toolbar-hoverBackground, var(--vscode-list-hoverBackground));
+  --color-bg-active-item: var(--vscode-list-inactiveSelectionBackground, var(--vscode-list-hoverBackground));
+
+  --color-fg-statusbar: var(--vscode-statusBar-foreground);
+  --color-text: var(--vscode-foreground);
+  --color-text-muted: var(--vscode-descriptionForeground);
+
+  --color-border: var(--vscode-panel-border, var(--vscode-widget-border, var(--vscode-contrastBorder)));
+  --color-accent: var(--vscode-button-background);
+  --color-error: var(--vscode-errorForeground);
+
+  --font-ui: var(--vscode-font-family);
+  --font-mono: var(--vscode-editor-font-family);
+}
+
+body {
+  font-size: var(--vscode-font-size);
+}

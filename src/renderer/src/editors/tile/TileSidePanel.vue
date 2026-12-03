@@ -5,6 +5,7 @@
  * FG/BG strip, the multi-tile blocks, and the export block Spec 07's
  * converter reads.
  */
+import { ask } from '../dialogs'
 import { computed, ref, watch } from 'vue'
 import Icon from '../../components/Icon.vue'
 import InkPaperSwatches from '../../components/InkPaperSwatches.vue'
@@ -161,7 +162,7 @@ const marquee = computed(() => (props.session.block === null ? activeBlock(props
 /** sc1 shares one FG/BG per 8 tiles, so a multi-tile canvas can recolour its neighbours — named or not. */
 const blockWarning = computed(() => (canvasBlock.value ? blockColorGroupWarning(doc.value, canvasBlock.value) : null))
 
-function switchMode(mode: TileMode): void {
+async function switchMode(mode: TileMode): Promise<void> {
   if (changeMode(props.session, mode)) return
   // SCREEN 1 has one pattern table, not three, so a banked (or shared-region)
   // doc loses more than colour on the way there: `tileModeConversionLossy`
@@ -173,7 +174,7 @@ function switchMode(mode: TileMode): void {
     banked.value || doc.value.sharedTiles > 0
       ? 'SCREEN 1 has one pattern table, not three: every bank override and the whole shared meta-tile reservation would be lost — not just recoloured. Continue?'
       : 'SCREEN 1 gives one FG/BG pair per group of 8 tiles. Converting keeps the first tile of each group’s top row and drops the rest. Continue?'
-  if (window.confirm(message)) {
+  if (await ask(message)) {
     changeMode(props.session, mode, true)
   }
 }

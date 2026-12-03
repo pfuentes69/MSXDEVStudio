@@ -1,16 +1,7 @@
 import { defineStore } from 'pinia'
 import type { ConversionResult, ResourceEntry } from '../../../shared/ipc'
-import { createMapDoc, SCREEN_COLS, SCREEN_ROWS, stampFresh } from '../../../shared/msx/map'
-import {
-  defaultExport,
-  parseResource,
-  RESOURCE_DIR,
-  RESOURCE_SUFFIXES,
-  serializeResource,
-  type ResourceKind
-} from '../../../shared/msx/resource'
-import { blankConverted } from '../../../shared/msx/screen'
-import { createTilesDoc } from '../../../shared/msx/tile'
+import { RESOURCE_DIR, type ResourceKind } from '../../../shared/msx/resource'
+import { newResourcePath, newResourceText, newTiledScreenFiles } from '../../../shared/msx/new-resource'
 import type { SheetDestination } from '../editors/sheet-import'
 import { useAppStore } from './appStore'
 import { useOutputStore } from './outputStore'
@@ -48,27 +39,12 @@ export const useResourcesStore = defineStore('resources', {
      * have one (`normalize*` applies a mode's constraints only on the way in).
      */
     async createResource(kind: ResourceKind, name: string, mode?: string): Promise<string> {
-      const base = name.replace(/[^A-Za-z0-9_-]/g, '')
-      if (!base) throw new Error(`"${name}" has no letters or digits to name a file with`)
-      const path = `${RESOURCE_DIR}/${base}${RESOURCE_SUFFIXES[kind]}`
+      const path = newResourcePath(kind, name)
       if (await window.api.invoke('fs:stat', { path })) return path
-      // A `.meta-tiles.json` is `version: 3`, the one that owns its pixels.
-      const seed =
-        kind === 'metatiles'
-          ? JSON.stringify({ version: 3, ...(mode ? { mode } : {}) })
-          : mode
-            ? JSON.stringify({ mode })
-            : '{}'
-      const resource = parseResource(path, seed)
-      // A screen is born with a canvas. Without one the editor has nothing to draw
-      // on and the only way forward is importing an image, which is exactly the
-      // case this resource is *not* for half the time.
-      if (resource.kind === 'screen') resource.doc.converted = blankConverted(resource.doc.mode)
-      resource.doc.export = defaultExport(path)
       // `fs:write` doesn't create parent folders, and a project made before this
       // (or one whose res/ was deleted) hasn't got one. mkdir is idempotent.
       await window.api.invoke('fs:create', { path: RESOURCE_DIR, kind: 'directory' })
-      await window.api.invoke('fs:write', { path, content: serializeResource(resource) })
+      await window.api.invoke('fs:write', { path, content: newResourceText(kind, path, mode) })
       await this.refresh()
       return path
     },
@@ -139,8 +115,9 @@ export const useResourcesStore = defineStore('resources', {
      * `window.confirm` from a store blocks the renderer and cannot be tested.
      */
     async newTiledScreen(base: string): Promise<{ tileset: string; map: string }> {
-      const tileset = `${base}.tiles.json`
-      const map = `${base}.map.json`
+      const files = newTiledScreenFiles(base)
+      const tileset = files.tileset.path
+      const map = files.map.path
       for (const path of [tileset, map]) {
         if (await window.api.invoke('fs:stat', { path })) throw new Error(`${path} already exists.`)
       }
@@ -148,14 +125,8 @@ export const useResourcesStore = defineStore('resources', {
       // resources existed (or one whose res/ was deleted) hasn't got one.
       const dir = base.slice(0, base.lastIndexOf('/'))
       if (dir) await window.api.invoke('fs:create', { path: dir, kind: 'directory' })
-      await window.api.invoke('fs:write', {
-        path: tileset,
-        content: serializeResource({ kind: 'tiles', doc: { ...createTilesDoc('sc2', 1, true), export: defaultExport(tileset) } })
-      })
-      await window.api.invoke('fs:write', {
-        path: map,
-        content: serializeResource({ kind: 'map', doc: stampFresh({ ...createMapDoc(tileset, SCREEN_COLS, SCREEN_ROWS), export: defaultExport(map) }) })
-      })
+      await window.api.invoke('fs:write', { path: tileset, content: files.tileset.text })
+      await window.api.invoke('fs:write', { path: map, content: files.map.text })
       await this.refresh()
       return { tileset, map }
     }

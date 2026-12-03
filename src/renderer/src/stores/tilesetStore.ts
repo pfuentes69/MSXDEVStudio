@@ -32,7 +32,7 @@ import { normalizeTiles, type TilesDoc } from '../../../shared/msx/tile'
 import { normalizeBitmapTiles, type BitmapTilesDoc } from '../../../shared/msx/bitmap-tile'
 import { resourceKindOf, serializeResource } from '../../../shared/msx/resource'
 import type { TilesReorderEvent } from '../../../shared/tile-editor'
-import { watchExternalEdits, type ExternalChange } from '../editors/external-changes'
+import { registerWatchedResource, watchExternalEdits, type ExternalChange } from '../editors/external-changes'
 import { useTabsStore } from './tabsStore'
 
 /**
@@ -79,6 +79,7 @@ export const useTilesetStore = defineStore('tileset', () => {
   const holders = new Map<string, number>()
   /** One unsubscribe per watched file. */
   const watchers = new Map<string, () => void>()
+  const registrations = new Map<string, () => void>()
 
   function doc(path: string): AnyTilesDoc | null {
     return docs.value.get(path) ?? null
@@ -122,6 +123,20 @@ export const useTilesetStore = defineStore('tileset', () => {
       // One watch per file, however many sessions hold it: the document is
       // shared, so adopting an out-of-band edit once updates all of them.
       if (!watchers.has(path)) watchers.set(path, watchExternalEdits(`tileset:${path}`, path, adopt))
+      // What a host that keeps the file elsewhere needs to take each change
+      // (`watchedResourcesAt`): the text a save would write, and a way to
+      // forget the unsaved state without writing. Unused in this app.
+      if (!registrations.has(path)) {
+        registrations.set(
+          path,
+          registerWatchedResource(path, {
+            serialize: () => serialize(path) ?? '',
+            reload: () => undefined,
+            isDirty: () => dirty.value.has(path),
+            markClean: () => markClean(path)
+          })
+        )
+      }
       return parsed
     })().finally(() => inflight.delete(path))
     inflight.set(path, promise)
@@ -141,9 +156,10 @@ export const useTilesetStore = defineStore('tileset', () => {
     }
   }
 
-  async function save(path: string): Promise<void> {
+  /** What `save` writes: the document, with its reorder log beside it. Null when the store does not hold `path`. */
+  function serialize(path: string): string | null {
     const current = docs.value.get(path)
-    if (!current) return
+    if (!current) return null
     // `reorderLog` is a *sibling key* of the document, not part of it — every
     // map and meta drawn with this tileset replays it on open to renumber
     // itself after a reorder. Serializing the doc alone silently deletes it,
@@ -154,10 +170,22 @@ export const useTilesetStore = defineStore('tileset', () => {
     const resource = isBitmapPath(path)
       ? ({ kind: 'btiles', doc: saved as unknown as BitmapTilesDoc } as const)
       : ({ kind: 'tiles', doc: saved as TilesDoc } as const)
-    await window.api.invoke('fs:write', { path, content: serializeResource(resource) })
+    return serializeResource(resource)
+  }
+
+  async function save(path: string): Promise<void> {
+    const content = serialize(path)
+    if (content === null) return
+    await window.api.invoke('fs:write', { path, content })
+    markClean(path)
+    useTabsStore().setDirty(path, false)
+  }
+
+  /** Forgets the unsaved state without writing: a host now holds this text (`WatchedResource.markClean`). */
+  function markClean(path: string): void {
+    if (!dirty.value.has(path)) return
     dirty.value.delete(path)
     dirty.value = new Set(dirty.value)
-    useTabsStore().setDirty(path, false)
   }
 
   function isDirty(path: string): boolean {
@@ -230,6 +258,8 @@ export const useTilesetStore = defineStore('tileset', () => {
     if (dirty.value.has(path)) return
     watchers.get(path)?.()
     watchers.delete(path)
+    registrations.get(path)?.()
+    registrations.delete(path)
     docs.value.delete(path)
     docs.value = new Map(docs.value)
     logs.delete(path)
@@ -242,6 +272,8 @@ export const useTilesetStore = defineStore('tileset', () => {
     load,
     set,
     save,
+    serialize,
+    markClean,
     isDirty,
     release,
     onExternalChange,

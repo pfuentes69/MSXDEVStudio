@@ -8,7 +8,7 @@ export default withVueTs(
   // `project_config.js` is a script MSXgl evaluates with its own globals, which
   // `no-undef` rejects on sight. `.superpowers/` is gitignored scratch — drive
   // harnesses and notes — that `eslint .` would otherwise lint into the gate.
-  { ignores: ['**/node_modules/**', '**/dist/**', '**/out/**', 'demo_msx1/**', 'demo_msx2/**', '.superpowers/**'] },
+  { ignores: ['**/node_modules/**', '**/dist/**', '**/out/**', 'demo_msx1/**', 'demo_msx2/**', '.superpowers/**', 'extensions/*/.work/**', 'extensions/*/.native/**', 'extensions/*/dist-test/**'] },
   js.configs.recommended,
   pluginVue.configs['flat/recommended'],
   vueTsConfigs.recommended,

@@ -35,9 +35,13 @@ import {
   swapColors,
   tileSession,
   canUndo,
-  undo
+  redo,
+  redoAvailable,
+  undo,
+  undoAvailable
 } from './session'
 import { useTilesetStore } from '../../stores/tilesetStore'
+import { setUndoRoute } from '../undo-route'
 
 const PATH = 'res/main.tiles.json'
 let files: Record<string, string>
@@ -915,5 +919,34 @@ describe('a tileset replaced elsewhere', () => {
     expect(canUndo(session.history)).toBe(true)
     undo(session)
     expect(session.doc).toBe(before)
+  })
+})
+
+describe('a host that owns the history (undo-route.ts)', () => {
+  it('takes Undo, Redo and the buttons, and the session history is left alone', async () => {
+    const session = tileSession(PATH)
+    await settled()
+    await settled()
+    addTile(session)
+    const calls: string[] = []
+    setUndoRoute({
+      undo: (path) => calls.push(`undo ${path}`),
+      redo: (path) => calls.push(`redo ${path}`),
+      canUndo: () => false,
+      canRedo: () => true
+    })
+    try {
+      const before = session.doc
+      undo(session)
+      redo(session)
+      expect(calls).toEqual([`undo ${PATH}`, `redo ${PATH}`])
+      expect(session.doc).toBe(before)
+      expect(undoAvailable(session)).toBe(false)
+      expect(redoAvailable(session)).toBe(true)
+    } finally {
+      setUndoRoute(null)
+    }
+    expect(undoAvailable(session)).toBe(true)
+    expect(redoAvailable(session)).toBe(false)
   })
 })

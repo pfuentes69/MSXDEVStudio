@@ -1,0 +1,48 @@
+2026-12-02T08:44:13.519Z Project: /Users/pedro/Development/MSX/MSXDEVStudio/extensions/vscode/.work/agent-demo/demo_msx1/demo.msxproj
+2026-12-02T08:44:13.522Z MCP server listening at http://127.0.0.1:47813/mcp for project /Users/pedro/Development/MSX/MSXDEVStudio/extensions/vscode/.work/agent-demo/demo_msx1
+2026-12-02T08:44:25.407Z MCP ← initialize
+2026-12-02T08:44:25.411Z MCP → initialize 200
+2026-12-02T08:44:25.416Z MCP ← notifications/initialized
+2026-12-02T08:44:25.417Z MCP → notifications/initialized 202
+2026-12-02T08:44:25.419Z MCP ← tools/list
+2026-12-02T08:44:25.421Z MCP → tools/list 200
+2026-12-02T08:44:28.849Z MCP ← tools/call read_resource
+2026-12-02T08:44:28.855Z MCP → tools/call read_resource 200
+2026-12-02T08:44:29.180Z MCP ← tools/call read_file
+2026-12-02T08:44:29.182Z MCP → tools/call read_file 200
+2026-12-02T08:45:43.766Z MCP ← tools/call write_resource
+2026-12-02T08:45:43.779Z MCP → tools/call write_resource 200
+2026-12-02T08:45:47.441Z MCP ← tools/call build
+2026-12-02T08:45:48.602Z MCP → tools/call build 200
+2026-12-02T08:45:52.095Z MCP ← tools/call read_file
+2026-12-02T08:45:52.096Z MCP → tools/call read_file 200
+2026-12-02T08:46:07.958Z MCP ← tools/call write_file
+2026-12-02T08:46:07.969Z MCP → tools/call write_file 200
+2026-12-02T08:46:09.527Z MCP ← tools/call build
+2026-12-02T08:46:13.110Z MCP → tools/call build 200
+2026-12-02T08:46:15.834Z MCP ← tools/call emulator_start
+2026-12-02T08:46:17.176Z MCP → tools/call emulator_start 200
+2026-12-02T08:46:20.258Z MCP ← tools/call emulator_tcl
+2026-12-02T08:46:20.276Z MCP → tools/call emulator_tcl 200
+2026-12-02T08:46:21.645Z MCP ← tools/call emulator_screenshot
+2026-12-02T08:46:21.654Z MCP → tools/call emulator_screenshot 200
+2026-12-02T08:46:24.051Z MCP ← tools/call emulator_keys
+2026-12-02T08:46:24.283Z MCP → tools/call emulator_keys 200
+2026-12-02T08:46:26.268Z MCP ← tools/call emulator_tcl
+2026-12-02T08:46:26.270Z MCP → tools/call emulator_tcl 200
+2026-12-02T08:46:28.465Z MCP ← tools/call emulator_screenshot
+2026-12-02T08:46:28.473Z MCP → tools/call emulator_screenshot 200
+2026-12-02T08:46:29.137Z MCP ← tools/call emulator_peek
+2026-12-02T08:46:29.152Z MCP → tools/call emulator_peek 200
+2026-12-02T08:46:36.422Z MCP ← tools/call emulator_peek
+2026-12-02T08:46:36.441Z MCP → tools/call emulator_peek 200
+2026-12-02T08:46:39.958Z MCP ← tools/call emulator_keys
+2026-12-02T08:46:41.469Z MCP → tools/call emulator_keys 200
+2026-12-02T08:46:43.299Z MCP ← tools/call emulator_tcl
+2026-12-02T08:46:43.302Z MCP → tools/call emulator_tcl 200
+2026-12-02T08:46:44.918Z MCP ← tools/call emulator_screenshot
+2026-12-02T08:46:44.941Z MCP → tools/call emulator_screenshot 200
+2026-12-02T08:46:45.394Z MCP ← tools/call emulator_peek
+2026-12-02T08:46:45.400Z MCP → tools/call emulator_peek 200
+2026-12-02T08:46:48.218Z MCP ← tools/call emulator_stop
+2026-12-02T08:46:48.220Z MCP → tools/call emulator_stop 200

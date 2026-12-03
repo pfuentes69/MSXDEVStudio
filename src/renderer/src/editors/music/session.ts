@@ -27,6 +27,7 @@ import {
 } from '../../../../shared/music-editor'
 import { useTabsStore } from '../../stores/tabsStore'
 import { watchResourceFile } from '../external-changes'
+import { undoRoute } from '../undo-route'
 
 export interface MusicSession {
   path: string
@@ -105,7 +106,10 @@ export function musicSession(path: string): MusicSession {
   session.stopWatching = watchResourceFile(path, {
     serialize: () => serializeResource({ kind: 'music', doc: doc(session) }),
     reload: () => void load(session),
-    isDirty: () => session.dirty
+    isDirty: () => session.dirty,
+    markClean: () => {
+      session.dirty = false
+    }
   })
   void load(session)
   return session
@@ -179,7 +183,10 @@ export function commitSong(session: MusicSession, fn: (song: Song) => Song): voi
   commit(session, updateSong(doc(session), session.song, fn))
 }
 
+/** The tab's own Undo (button and keyboard); a host that owns the history takes it instead (`undo-route.ts`). */
 export function undo(session: MusicSession): void {
+  const route = undoRoute()
+  if (route) return route.undo(session.path)
   const next = undoHistory(session.history)
   if (next === session.history) return
   session.history = next
@@ -189,6 +196,8 @@ export function undo(session: MusicSession): void {
 }
 
 export function redo(session: MusicSession): void {
+  const route = undoRoute()
+  if (route) return route.redo(session.path)
   const next = redoHistory(session.history)
   if (next === session.history) return
   session.history = next
@@ -198,10 +207,14 @@ export function redo(session: MusicSession): void {
 }
 
 export function canUndo(session: MusicSession): boolean {
+  const route = undoRoute()
+  if (route) return route.canUndo(session.path)
   return session.history.past.length > 0
 }
 
 export function canRedo(session: MusicSession): boolean {
+  const route = undoRoute()
+  if (route) return route.canRedo(session.path)
   return session.history.future.length > 0
 }
 

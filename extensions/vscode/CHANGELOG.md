@@ -1,0 +1,66 @@
+# Changelog
+
+## 0.1.0 — first MVP (December 2026)
+
+The first version meant for everyday use. It brings MSXDEVStudio's resource
+editors, MSXgl builds, openMSX and the agents' MCP tools into VS Code, reusing
+the desktop app's own code rather than a copy of it.
+
+### Editors
+
+- Every MSXDEVStudio resource opens in the desktop app's own editor: sprites
+  (hardware and software), tilesets (pattern and bitmap), maps, animated
+  tiles, meta-tiles (pattern and bitmap), screens, worlds, sound effects and
+  music.
+- The file's VS Code document is the only copy of the data. Undo, redo, save,
+  revert, split views, the JSON text beside the editor and changes made
+  outside VS Code all work through VS Code. A gesture that changes several
+  files (a fork from a map into its tileset, a meta-tile removed from a
+  tileset and every map that places it) is one edit and one undo.
+- The editors follow your VS Code colour theme, light or dark.
+
+### Resources
+
+- An **MSX** view container in the Activity Bar holds the **MSX Resources**
+  view: the project's resources by kind, each with its thumbnail as its icon
+  and a larger one on hover. Click to open; Export on each file; New
+  Resource, Export Resources and Refresh in its title bar.
+- **New Resource**, **New Tiled Screen**, **Import Image** (a picture into a
+  tileset and the map that redraws it) and **Import Sheet** (a sheet into
+  tiles, a map, animated tiles, meta-tiles or sprites), with the desktop's
+  defaults and dialogs.
+
+### Build and run
+
+- Export Resources, Build, Rebuild, Clean and Cancel as commands and as tasks
+  (`msxdevstudio`). Unsaved files are saved first. A build whose resource
+  export failed is a failed build, even when MSXgl compiled an outdated
+  header. Compiler errors are in Problems, at their file and line.
+- **Build and Run** boots the ROM in openMSX. The **MSX Build** view shows the
+  machine and target, the build as it runs and how the last one went, whether
+  openMSX is running, and the built files with their sizes.
+- On Linux and Windows, MSXgl's own bundled tools; on macOS, native ones
+  (Homebrew SDCC and an MSXhex built from MSXgl's source), since MSXgl ships
+  Linux and Windows binaries only. **Build MSXhex for this Mac** compiles the
+  one tool Homebrew does not have from your MSXgl checkout. **Check
+  Toolchain** runs each tool the build will use and reports what it printed.
+
+### Agents
+
+- The desktop app's MCP tools (build, resources, problems, and an openMSX the
+  agent can boot, press keys in, screenshot and read memory from) on
+  `127.0.0.1`, acting on the open project through the same code as the
+  commands. **Write .mcp.json for Claude Code** sets Claude Code up. An
+  agent's write is refused when the file has unsaved changes in VS Code or
+  changed since the agent read it.
+
+### Known limitations
+
+- Tested on macOS (Apple Silicon) and Linux (x86-64, Debian 13: the full
+  test suite, a ROM built with MSXgl's own tools and booted in openMSX); not
+  yet on Windows. On Linux, MSXgl's bundled MSXhex needs glibc 2.38 or newer
+  (Ubuntu 24.04, Debian 13, Fedora 39 or later).
+- openMSX is the only emulator (no WebMSX). `imgRules` (MSXimg) are edited in
+  the `.msxproj` text, and MSXimg does not run on macOS.
+- One project per VS Code window, and one MCP port per window.
+- See the README's Limitations for the rest.

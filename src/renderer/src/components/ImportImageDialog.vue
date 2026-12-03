@@ -4,6 +4,7 @@
  * their editors and consume `@imported`; until then the Resources panel opens
  * it standalone and it writes a `.tiles.json` straight into the project.
  */
+import { ask } from '../editors/dialogs'
 import { computed, ref, watch } from 'vue'
 import { BITMAP_MODES, MODES, TILE_MODES, isTileMode, type ScreenMode } from '../../../shared/msx/modes'
 import { countTiles } from '../../../shared/msx/tile-reduce'
@@ -323,7 +324,7 @@ async function saveTileset(): Promise<void> {
       const collisions = [tilesetExists ? path : null, mapExists ? mapPath : null].filter(Boolean) as string[]
       const verb = collisions.length > 1 ? 'exist' : 'exists'
       const blocking = collisions.join(' and ')
-      if (!window.confirm(`${blocking} already ${verb}. Overwrite?`)) {
+      if (!await ask(`${blocking} already ${verb}. Overwrite?`)) {
         saved.value = `Not saved — ${blocking} already ${verb}.`
         return
       }

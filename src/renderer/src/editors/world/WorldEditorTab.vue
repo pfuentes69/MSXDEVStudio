@@ -11,6 +11,7 @@
  * Registered for the `world.json` compound extension in `editors/bootstrap.ts`.
  * All the logic is in `./session.ts` and `shared/msx/world.ts`.
  */
+import { ask } from '../dialogs'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useWheelZoom } from '../../composables/useWheelZoom'
 import { colRowOf, neighbours, roomIds, NO_ROOM } from '../../../../shared/msx/world'
@@ -18,13 +19,11 @@ import { mapEntities, SCREEN_COLS, SCREEN_ROWS } from '../../../../shared/msx/ma
 import { useResourcesStore } from '../../stores/resourcesStore'
 import { useTabsStore } from '../../stores/tabsStore'
 import Icon from '../../components/Icon.vue'
-import { isTypingTarget } from '../../commands'
+import { isTypingTarget } from '../../keyboard'
 import {
   addDoor,
   addType,
   addUsedTypes,
-  canRedo,
-  canUndo,
   doc,
   importMaps,
   libraryMaps,
@@ -35,9 +34,10 @@ import {
   patchExport,
   placeRoom,
   problems,
-  refreshThumbnails,
   pruneWorldSessions,
   redo,
+  redoAvailable,
+  refreshThumbnails,
   reloadRooms,
   removeDoor,
   removeType,
@@ -47,6 +47,7 @@ import {
   setupExport,
   undeclaredTypes,
   undo,
+  undoAvailable,
   updateDoor,
   worldSession
 } from './session'
@@ -198,12 +199,12 @@ function submitType(): void {
   newType.value = ''
 }
 
-function confirmRemoveType(type: string): void {
+async function confirmRemoveType(type: string): Promise<void> {
   const index = world.value.entityTypes.indexOf(type)
   const after = world.value.entityTypes.length - index - 1
   if (
     after > 0 &&
-    !window.confirm(`Removing "${type}" renumbers the ${after} type${after === 1 ? '' : 's'} after it — code that uses the numbers rather than the _ENT_ defines will break. Continue?`)
+    !await ask(`Removing "${type}" renumbers the ${after} type${after === 1 ? '' : 's'} after it — code that uses the numbers rather than the _ENT_ defines will break. Continue?`)
   ) {
     return
   }
@@ -270,7 +271,7 @@ watch(
         <button
           type="button"
           title="Undo (Ctrl+Z)"
-          :disabled="!canUndo(session.history)"
+          :disabled="!undoAvailable(session)"
           @click="undo(session)"
         >
           <Icon name="undo" />
@@ -278,7 +279,7 @@ watch(
         <button
           type="button"
           title="Redo (Ctrl+Y)"
-          :disabled="!canRedo(session.history)"
+          :disabled="!redoAvailable(session)"
           @click="redo(session)"
         >
           <Icon name="redo" />

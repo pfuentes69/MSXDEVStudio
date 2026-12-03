@@ -21,6 +21,7 @@
  * `metas` list is local to the map.
  */
 
+import { ask } from '../dialogs'
 import { shallowReactive } from 'vue'
 import type { AnimationBackground } from '../../../../shared/animation-playback'
 import {
@@ -65,6 +66,7 @@ import { samePath, type Point } from '../../../../shared/map-editor'
 import { emitTilesReordered, onTilesReordered, type TileTool, type TilesReorderEvent } from '../../../../shared/tile-editor'
 import { useTabsStore } from '../../stores/tabsStore'
 import { watchResourceFile } from '../external-changes'
+import { undoRoute } from '../undo-route'
 import { useTilesetStore } from '../../stores/tilesetStore'
 
 /** The one sibling key `normalizeMetaTile` ignores, kept around the parse the way maps do. */
@@ -198,7 +200,10 @@ export function metaSession(path: string): MetaSession {
       return serializeResource({ kind: session.kind, doc: content })
     },
     reload: () => void load(session),
-    isDirty: () => session.dirty
+    isDirty: () => session.dirty,
+    markClean: () => {
+      session.dirty = false
+    }
   })
   void load(session)
   return session
@@ -376,7 +381,7 @@ export async function setTileset(session: MetaSession, tilesetPath: string): Pro
  * and metas drawn with this tileset renumber — live if they are open, on their
  * next open if they are not.
  */
-export function reserveBitmapTile0(session: MetaSession): void {
+export async function reserveBitmapTile0(session: MetaSession): Promise<void> {
   const store = useTilesetStore()
   const tileset = store.bitmapDoc(session.tilesetPath)
   if (!tileset || tileset.reserveTile0) return
@@ -385,7 +390,7 @@ export function reserveBitmapTile0(session: MetaSession): void {
     return
   }
   if (
-    !window.confirm(
+    !await ask(
       `Reserve tile 0 in "${session.tilesetPath}" for transparency? Every tile shifts up by one, ` +
         'and the maps and meta-tiles drawn with it are renumbered to match.'
     )
@@ -763,7 +768,19 @@ function publishReclaim(session: MetaSession, next: BitmapTilesDoc, mapping: num
 
 export { canRedo, canUndo, frameTileAt, metaCells }
 
+/** Whether the tab's Undo button is enabled: the session's history, or the route's answer. */
+export function undoAvailable(session: MetaSession): boolean {
+  return undoRoute()?.canUndo(session.path) ?? canUndo(session.history)
+}
+
+export function redoAvailable(session: MetaSession): boolean {
+  return undoRoute()?.canRedo(session.path) ?? canRedo(session.history)
+}
+
+/** The tab's own Undo (button and keyboard); a host that owns the history takes it instead (`undo-route.ts`). */
 export function undo(session: MetaSession): void {
+  const route = undoRoute()
+  if (route) return route.undo(session.path)
   const next = undoHistory(session.history)
   if (next === session.history) return
   session.history = next
@@ -771,6 +788,8 @@ export function undo(session: MetaSession): void {
 }
 
 export function redo(session: MetaSession): void {
+  const route = undoRoute()
+  if (route) return route.redo(session.path)
   const next = redoHistory(session.history)
   if (next === session.history) return
   session.history = next

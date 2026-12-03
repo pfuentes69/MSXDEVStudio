@@ -15,7 +15,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { serializeResource } from '../../../shared/msx/resource'
 import { normalizeTiles, type TilesDoc } from '../../../shared/msx/tile'
 import type { TilesReorderEvent } from '../../../shared/tile-editor'
-import { resetExternalWatches } from '../editors/external-changes'
+import { resetExternalWatches, watchedResourcesAt } from '../editors/external-changes'
 import { useTilesetStore } from './tilesetStore'
 
 const PATH = 'res/tiles.tiles.json'
@@ -224,5 +224,35 @@ describe('edits made outside the app', () => {
 
     await fileChangedOutside(PATH, rewritten(9))
     expect(store.doc(PATH)).toBeNull()
+  })
+})
+
+describe('for a host that keeps the file elsewhere (watchedResourcesAt)', () => {
+  it('lists the document while it is held, serialized as save writes it, reorder log included', async () => {
+    const store = useTilesetStore()
+    const log: TilesReorderEvent[] = [{ path: PATH, mapping: [0, 2, 1, 3], at: 5 }]
+    files[PATH] = withLog(log)
+    await store.load(PATH)
+    const [resource] = watchedResourcesAt(PATH)
+    expect(resource).toBeDefined()
+    expect(resource.serialize()).toBe(store.serialize(PATH))
+    expect(JSON.parse(resource.serialize()).reorderLog).toEqual(log)
+    await store.save(PATH)
+    expect(writes.at(-1)?.content).toBe(resource.serialize())
+    store.release(PATH)
+    expect(watchedResourcesAt(PATH)).toEqual([])
+  })
+
+  it('markClean forgets the unsaved state without writing, so an outside change is adopted again', async () => {
+    const store = useTilesetStore()
+    const held = await store.load(PATH)
+    store.set(PATH, { ...(held as TilesDoc), count: 5 } as TilesDoc, 'tab')
+    expect(store.isDirty(PATH)).toBe(true)
+    watchedResourcesAt(PATH)[0].markClean!()
+    expect(store.isDirty(PATH)).toBe(false)
+    expect(writes).toEqual([])
+    const outside = serializeResource({ kind: 'tiles', doc: normalizeTiles({ mode: 'sc2', count: 6 }) })
+    await fileChangedOutside(PATH, outside)
+    expect(store.patternDoc(PATH)?.count).toBe(6)
   })
 })

@@ -69,6 +69,7 @@ import {
 import { bitmapToolPoints, type TileTool } from '../../../../shared/bitmap-tile-editor'
 import { useTabsStore } from '../../stores/tabsStore'
 import { watchResourceFile } from '../external-changes'
+import { undoRoute } from '../undo-route'
 
 /**
  * `TileTool`'s four plus the three this editor adds. Pencil/line/rect/fill are
@@ -175,7 +176,10 @@ export function screenSession(path: string): ScreenSession {
   session.stopWatching = watchResourceFile(path, {
     serialize: () => serializeResource({ kind: 'screen', doc: doc(session) }),
     reload: () => void load(session),
-    isDirty: () => session.dirty
+    isDirty: () => session.dirty,
+    markClean: () => {
+      session.dirty = false
+    }
   })
   void load(session)
   return session
@@ -525,7 +529,10 @@ export function clearRetouchAction(session: ScreenSession): void {
 // ── undo/redo ───────────────────────────────────────────────────────────
 
 /** Undo while something floats takes the float back, and nothing else: it was the last thing done. */
+/** The tab's own Undo (button and keyboard); a host that owns the history takes it instead (`undo-route.ts`). */
 export function undo(session: ScreenSession): void {
+  const route = undoRoute()
+  if (route) return route.undo(session.path)
   if (session.float) {
     cancelFloat(session)
     return
@@ -538,6 +545,8 @@ export function undo(session: ScreenSession): void {
 }
 
 export function redo(session: ScreenSession): void {
+  const route = undoRoute()
+  if (route) return route.redo(session.path)
   // Nothing to redo past a float: dropping it would be a new step, which ends the redo trail.
   if (session.float) return
   const next = redoHistory(session.history)
@@ -548,6 +557,15 @@ export function redo(session: ScreenSession): void {
 }
 
 export { canRedo, canUndo }
+
+/** Whether the tab's Undo button is enabled: the session's history, or the route's answer. */
+export function undoAvailable(session: ScreenSession): boolean {
+  return undoRoute()?.canUndo(session.path) ?? canUndo(session.history)
+}
+
+export function redoAvailable(session: ScreenSession): boolean {
+  return undoRoute()?.canRedo(session.path) ?? canRedo(session.history)
+}
 
 // ── selection / clipboard / the floating selection ──────────────────────
 

@@ -13,7 +13,7 @@
  * own components, and every mutation is a call into `./session`.
  */
 import { computed, onMounted, onUnmounted, watch } from 'vue'
-import { isTypingTarget } from '../../commands'
+import { isTypingTarget } from '../../keyboard'
 import { MAX_FRAMES, MAX_META_SIZE, type MetaFrame } from '../../../../shared/msx/meta-tile'
 import type { TileTool } from '../../../../shared/tile-editor'
 import type { MaterialSymbol } from '@material-symbols/font-400'
@@ -27,8 +27,8 @@ import { useTabsStore } from '../../stores/tabsStore'
 import {
   addFrame,
   bitmapTiles,
-  canRedo,
-  canUndo,
+  redoAvailable,
+  undoAvailable,
   doc,
   frameDots,
   frameRgba,
@@ -252,7 +252,7 @@ watch(
         <button
           type="button"
           title="Undo (Ctrl+Z)"
-          :disabled="!canUndo(session.history)"
+          :disabled="!undoAvailable(session)"
           @click="undo(session)"
         >
           <Icon name="undo" />
@@ -260,7 +260,7 @@ watch(
         <button
           type="button"
           title="Redo (Ctrl+Y)"
-          :disabled="!canRedo(session.history)"
+          :disabled="!redoAvailable(session)"
           @click="redo(session)"
         >
           <Icon name="redo" />
