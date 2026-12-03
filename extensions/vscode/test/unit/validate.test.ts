@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseVueMessage } from '../../src/core/validate'
+import { parseVueMessage, presetName, resourcePreset } from '../../src/core/validate'
 
 describe('the desktop editors’ webview messages', () => {
   it('accepts what the bridge sends', () => {
@@ -31,5 +31,20 @@ describe('the desktop editors’ webview messages', () => {
       expect(parseVueMessage({ type: 'openFile', path: bad }).ok, bad).toBe(false)
       expect(parseVueMessage({ type: 'edit', files: [{ path: bad, text: '', base: null, save: true }] }).ok, bad).toBe(false)
     }
+  })
+})
+
+describe("the New commands' optional answers", () => {
+  it('takes a preset given by a test or another command', () => {
+    expect(resourcePreset({ kind: 'tiles', name: 'fresh', mode: 'sc4' })).toEqual({ kind: 'tiles', name: 'fresh', mode: 'sc4' })
+    expect(resourcePreset({ kind: 'map', name: 'room' })).toEqual({ kind: 'map', name: 'room' })
+    expect(presetName('title')).toBe('title')
+  })
+
+  it("asks when the argument is not one: what VS Code passes from a view's title bar, or nothing", () => {
+    for (const arg of [undefined, null, {}, { id: 'msxdevstudio.resources' }, { kind: 'tiles' }, { kind: 'nonsense', name: 'x' }, 'tiles']) {
+      expect(resourcePreset(arg), JSON.stringify(arg)).toBeUndefined()
+    }
+    for (const arg of [undefined, {}, { id: 'msxdevstudio.resources' }, 7]) expect(presetName(arg), JSON.stringify(arg)).toBeUndefined()
   })
 })

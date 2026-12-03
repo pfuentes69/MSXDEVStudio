@@ -152,7 +152,8 @@
       {
         "command": "msxdevstudio.exportResources",
         "title": "Export Resources",
-        "category": "MSXDEVStudio"
+        "category": "MSXDEVStudio",
+        "icon": "$(export)"
       },
       {
         "command": "msxdevstudio.build",

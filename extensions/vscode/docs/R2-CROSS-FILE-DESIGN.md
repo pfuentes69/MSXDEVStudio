@@ -131,6 +131,15 @@ coordinator already refuses stale operations this way. If any file is stale,
 the host refuses the whole batch, and that webview reloads the files from
 their TextDocuments. The user loses one gesture, never a document.
 
+The host takes webview messages **one at a time, in arrival order, across
+every view** (`VueEditorHost.queue`). The check above is only meaningful
+against edits that have landed: when each message was handled on arrival,
+a second stroke sent while the first was still being applied was compared
+with a document the first had not changed yet, and refused. The same race
+made an editor's Export (a save, then `resources:exportOne`) export the file
+as it was before the save. Both were found in the owner's check on
+3 December and are pinned by tests in group "R2 step 3".
+
 ### D11: undo per document
 
 With D8, every gesture is one multi-file VS Code edit, so VS Code's undo
@@ -548,6 +557,28 @@ editor's own Undo worked. Also confirmed:
 - **Still open:** the desktop's thumbnails in the resource list, its image
   import panel (`imgRules`), and the emulator panel. The MCP tools and VS
   Code's explorer cover part of this.
+- **Owner's check of the Resources view (3 December).** In a fresh profile
+  with the installed VSIX, the owner found four problems, all fixed the same
+  day with a test each that fails without the fix:
+  - **New Resource and New Tiled Screen failed from the view's title bar**
+    ("Cannot read properties of undefined (reading 'replace')"). VS Code
+    passes its own argument to a title-bar command, and the commands took it
+    for a test preset. The presets are now validated (`core/validate.ts`
+    `resourcePreset`, `presetName`), and anything else means "ask". The
+    earlier tests always passed a preset, so they never ran the questions.
+  - **An editor's own Export exported the file as it was before the save**,
+    and said nothing. The desktop's `exportNow` saves and then exports. The
+    host handled the export while the save was still landing, so it read the
+    old disk (see D10 for the ordering fix). The desktop reports the result
+    in its Output panel, which the webview does not have, so the host now
+    reports it: in the status bar, as an error message if the export failed,
+    and in the MSXDEVStudio output channel (`BuildController.reportExport`).
+  - **Export in the view exported the last saved text.** It now saves unsaved
+    files first, as Export Resources and Build do. A map's export reads the
+    tileset it mirrors, so it saves every unsaved file, not just this one.
+  - **Export Resources showed as a text button** beside +: it had no icon.
+
+  Deleting a file updated the view at once, as it should.
 - **Running the suite** still needs the display awake and the test window
   focused (`caffeinate -d -i`), because VS Code routes its undo command by
   focus.

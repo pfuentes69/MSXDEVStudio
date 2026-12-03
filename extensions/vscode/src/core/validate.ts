@@ -6,6 +6,7 @@
  */
 
 import { z } from 'zod'
+import { RESOURCE_SUFFIXES, type ResourceKind } from '../../../../src/shared/msx/resource'
 import type { VueToHost } from './vue-protocol'
 
 /** Project-relative, forward slashes, inside the project (the host checks again when it resolves it). */
@@ -31,4 +32,26 @@ export function parseVueMessage(raw: unknown): { ok: true; message: VueToHost } 
   const result = message.safeParse(raw)
   if (result.success) return { ok: true, message: result.data as VueToHost }
   return { ok: false, error: result.error.issues.map((issue) => `${issue.path.join('.') || 'message'}: ${issue.message}`).join('; ') }
+}
+
+const resourcePresetSchema = z.object({
+  kind: z.enum(Object.keys(RESOURCE_SUFFIXES) as [ResourceKind, ...ResourceKind[]]),
+  name: z.string(),
+  mode: z.string().optional()
+})
+
+/**
+ * New Resource's answers given up front (tests, other commands), or undefined
+ * to ask. A command run from a view's title bar is passed VS Code's own
+ * argument, which is not a preset: it must mean "ask", not a resource with no
+ * name.
+ */
+export function resourcePreset(arg: unknown): { kind: ResourceKind; name: string; mode?: string } | undefined {
+  const result = resourcePresetSchema.safeParse(arg)
+  return result.success ? result.data : undefined
+}
+
+/** New Tiled Screen's name given up front, or undefined to ask (the same title-bar argument as above). */
+export function presetName(arg: unknown): string | undefined {
+  return typeof arg === 'string' ? arg : undefined
 }

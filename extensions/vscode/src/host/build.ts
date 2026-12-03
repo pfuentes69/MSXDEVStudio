@@ -168,6 +168,18 @@ export class BuildController implements vscode.Disposable {
     return exportAll(open.root, open.project, { force, msxglPath: this.toolchain.resolve().msxgl, configMtimeMs: this.configMtime() })
   }
 
+  /** The last single export `reportExport` announced (a test hook). */
+  lastExportReport: string | null = null
+
+  /** Says how one export went: the status bar, or an error message when it failed; and the output channel. */
+  reportExport(result: ConversionResult): void {
+    const message = `${result.input} → ${result.out || '(no output)'}: ${result.status}${result.message ? ` — ${result.message}` : ''}`
+    this.lastExportReport = message
+    this.output.appendLine(`Export ${message}`)
+    if (result.status === 'failed') void vscode.window.showErrorMessage(`MSXDEVStudio: ${message}`)
+    else void vscode.window.setStatusBarMessage(`$(check) ${message}`, 5000)
+  }
+
   exportOneFromDisk(path: string, force: boolean): ConversionResult {
     const open = this.projects.current
     if (!open) throw new Error('No project is open.')

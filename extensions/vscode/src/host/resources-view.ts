@@ -18,6 +18,7 @@ import {
   RESOURCE_KIND_HELP,
   RESOURCE_KIND_LABELS
 } from '../../../../src/shared/msx/new-resource'
+import { presetName, resourcePreset } from '../core/validate'
 import type { BuildController } from './build'
 import type { DocumentService } from './documents'
 import type { ProjectService } from './project'
@@ -93,10 +94,10 @@ export class ResourcesView implements vscode.TreeDataProvider<Node>, vscode.Disp
    * mode for the kinds that have one — then the file, written through VS Code,
    * and opened in its editor. `preset` skips the questions (tests, other commands).
    */
-  async newResource(preset?: { kind: ResourceKind; name: string; mode?: string }): Promise<string | undefined> {
+  async newResource(arg?: unknown): Promise<string | undefined> {
     const root = this.projects.current?.root
     if (!root) return void vscode.window.showErrorMessage('MSXDEVStudio: no project is open.')
-    let choice = preset
+    let choice = resourcePreset(arg)
     if (!choice) {
       const picked = await vscode.window.showQuickPick(
         // `resourceKind`, not `kind`: a quick-pick item's `kind` is VS Code's own (separator or item).
@@ -133,9 +134,9 @@ export class ResourcesView implements vscode.TreeDataProvider<Node>, vscode.Disp
   }
 
   /** New Tiled Screen: a tileset with tile 0 reserved and a one-screen map over it, the map opened. */
-  async newTiledScreen(presetName?: string): Promise<{ tileset: string; map: string } | undefined> {
+  async newTiledScreen(arg?: unknown): Promise<{ tileset: string; map: string } | undefined> {
     if (!this.projects.current) return void vscode.window.showErrorMessage('MSXDEVStudio: no project is open.')
-    const name = presetName ?? (await vscode.window.showInputBox({ title: 'New tiled screen', prompt: 'Creates res/<name>.tiles.json and res/<name>.map.json' }))
+    const name = presetName(arg) ?? (await vscode.window.showInputBox({ title: 'New tiled screen', prompt: 'Creates res/<name>.tiles.json and res/<name>.map.json' }))
     if (!name) return
     const base = newResourcePath('map', name).replace(/\.map\.json$/, '')
     const files = newTiledScreenFiles(base)
@@ -151,13 +152,21 @@ export class ResourcesView implements vscode.TreeDataProvider<Node>, vscode.Disp
     return { tileset: files.tileset.path, map: files.map.path }
   }
 
-  /** Exports one resource, as the desktop panel's Export does, and says how it went. */
-  exportResource(node: Node | vscode.Uri): string {
+  /**
+   * Exports one resource, as the desktop panel's Export does, and says how it
+   * went. The export reads the disk, so unsaved changes are saved first, as
+   * Export Resources and Build save them: a file being edited, or a tileset a
+   * map mirrors, would otherwise export as it was at its last save.
+   */
+  async exportResource(node: Node | vscode.Uri): Promise<string> {
     const path = node instanceof vscode.Uri ? vscode.workspace.asRelativePath(node, false) : node.type === 'file' ? node.path : ''
+    const blocked = await this.builds.ensureSavedSnapshot('human')
+    if (blocked) {
+      void vscode.window.showErrorMessage(`MSXDEVStudio: ${blocked}`)
+      return 'failed'
+    }
     const result = this.builds.exportOneFromDisk(path, true)
-    const message = `${path} → ${result.out ?? '(no output)'}: ${result.status}${result.message ? ` — ${result.message}` : ''}`
-    if (result.status === 'failed') void vscode.window.showErrorMessage(`MSXDEVStudio: ${message}`)
-    else void vscode.window.setStatusBarMessage(`$(check) ${message}`, 5000)
+    this.builds.reportExport(result)
     return result.status
   }
 
@@ -170,8 +179,8 @@ export function registerResourcesView(context: vscode.ExtensionContext, view: Re
   context.subscriptions.push(
     view,
     vscode.window.registerTreeDataProvider('msxdevstudio.resources', view),
-    vscode.commands.registerCommand('msxdevstudio.newResource', (preset?: { kind: ResourceKind; name: string; mode?: string }) => view.newResource(preset)),
-    vscode.commands.registerCommand('msxdevstudio.newTiledScreen', (name?: string) => view.newTiledScreen(name)),
+    vscode.commands.registerCommand('msxdevstudio.newResource', (arg?: unknown) => view.newResource(arg)),
+    vscode.commands.registerCommand('msxdevstudio.newTiledScreen', (arg?: unknown) => view.newTiledScreen(arg)),
     vscode.commands.registerCommand('msxdevstudio.refreshResources', () => view.refresh()),
     vscode.commands.registerCommand('msxdevstudio.exportResource', (node: Node | vscode.Uri) => view.exportResource(node))
   )

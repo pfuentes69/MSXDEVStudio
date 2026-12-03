@@ -9,6 +9,7 @@
  */
 
 import { watch } from 'vue'
+import { useResourcesStore } from '../../../../src/renderer/src/stores/resourcesStore'
 import { useTilesetStore } from '../../../../src/renderer/src/stores/tilesetStore'
 import MapEditorTab from '../../../../src/renderer/src/editors/map/MapEditorTab.vue'
 import {
@@ -49,6 +50,16 @@ function stateOf(session: MapSession): VueEditorState {
   }
 }
 
+/** A change to the map alone, as stamping a tile into a cell of layer 0 makes one. */
+function setCell(session: MapSession, x: number, y: number, tile: number): void {
+  const current = doc(session)
+  const layers = current.layers.slice()
+  const data = layers[0].data.slice()
+  data[y * current.width + x] = tile
+  layers[0] = { ...layers[0], data }
+  commit(session, { ...current, layers })
+}
+
 async function main(): Promise<void> {
   let session: MapSession | null = null
 
@@ -71,14 +82,17 @@ async function main(): Promise<void> {
       pickMeta(session, message.path)
       placeMetaAt(session, message.x, message.y)
     }
-    if (message.op === 'setCell') {
-      // A change to the map alone, as stamping a tile into a cell makes one.
-      const current = doc(session)
-      const layers = current.layers.slice()
-      const data = layers[0].data.slice()
-      data[message.y * current.width + message.x] = message.tile
-      layers[0] = { ...layers[0], data }
-      commit(session, { ...current, layers })
+    if (message.op === 'setCell') setCell(session, message.x, message.y, message.tile)
+    if (message.op === 'twoEdits') {
+      setCell(session, 0, 0, message.first)
+      // The first edit is posted at the end of this task; the second follows at once.
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      setCell(session, 1, 0, message.second)
+    }
+    if (message.op === 'exportButton') {
+      // What MapEditorTab's Export does (`exportNow`).
+      await saveSession(session)
+      await useResourcesStore().exportOne(session.path)
     }
     post({ type: 'state', state: stateOf(session) })
   }

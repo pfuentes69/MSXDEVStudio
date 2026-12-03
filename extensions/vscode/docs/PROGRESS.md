@@ -8,41 +8,43 @@ session.
 
 **M1 approved (2 December). R2 complete (every desktop editor runs in VS
 Code), checked by the owner by eye. The MVP items R2 left are done (D12,
-minimal edits, the MSX Resources view).** Reports:
+minimal edits, the MSX Resources view), and the owner has checked the
+Resources view by eye (3 December).** Reports:
 [M1-EVIDENCE.md](M1-EVIDENCE.md), [R1-VUE-SPIKE.md](R1-VUE-SPIKE.md),
 [R2-CROSS-FILE-DESIGN.md](R2-CROSS-FILE-DESIGN.md),
 [UPSTREAM-ISSUES.md](UPSTREAM-ISSUES.md).
 
 | Field | Value |
 | --- | --- |
-| Last session | 2 December 2026 (session 2), stopped at the owner's request |
-| Branch | `vscode-feasibility`, local only, nothing pushed. Last commit: the "safe stop" docs commit after `719e3db` |
+| Last session | 3 December 2026 (session 3): the owner's check of the Resources view, four fixes |
+| Branch | `vscode-feasibility`, local only, nothing pushed. Last commit: the session 3 fixes to the Resources view and the editors' Export |
 | Upstream | `GaragusoPD/MSXDEVStudio` (fork parent), added locally as remote `upstream` (read-only); its `main` = our baseline `ba08e82` |
 | Working tree | Clean |
 | Processes left running | None |
-| Tests at stop | Integration 63/63 (twice, `caffeinate -d -i`); extension unit 21/21; shared+renderer 1592/1592; main: the 60 macOS ENOEXEC failures of the baseline, none new; root `npm run check` clean |
+| Tests at stop | Integration 66/66 (twice, `caffeinate -d -i`); extension unit 23/23. No desktop code changed in session 3; at session 2's stop: shared+renderer 1592/1592, main the 60 macOS ENOEXEC failures of the baseline, root `npm run check` clean |
 
 ## Resume here (next session)
 
 Present these options to the owner and let them choose:
 
-1. **Look at the new MSX Resources view and New Resource prompts.** Not yet
-   checked by eye; a few minutes in a clean profile.
-2. **The panels still missing in VS Code.** Resource thumbnails in the view
+1. **The panels still missing in VS Code.** Resource thumbnails in the view
    (the desktop's `resource-thumbnails`), the image import panel
    (`imgRules`; MSXimg does not run on macOS, M1 finding 9), and the
    emulator panel. The MCP `emulator_*` tools and Build and Run cover part
    of the last one.
-3. **An upstream PR** to `GaragusoPD/MSXDEVStudio` with the desktop-side
+2. **An upstream PR** to `GaragusoPD/MSXDEVStudio` with the desktop-side
    improvements made for the extension (listed in UPSTREAM-ISSUES.md). They
    change no desktop behaviour and the desktop's tests cover them. Improvements,
    not bug fixes, so only if the owner wants it.
-4. **Packaging and polish for the MVP.** Release notes, the README as a user
+3. **Packaging and polish for the MVP.** Release notes, the README as a user
    guide, real icons for the editors, a `homepage`/repository URL in
    `package.json`, and a Windows/Linux test run (only macOS is tested).
-5. **Known rough edges to decide on.**
+4. **Known rough edges to decide on.**
    - VS Code's undo command is routed by focus, which makes the test suite
      need the display awake.
+   - Once (3 December, second of two full runs) the test VS Code did not quit
+     after all tests passed, and the runner waited on it until it was killed.
+     The first run that day quit normally.
    - The desktop's per-tab undo became per-document undo (accepted in R2).
 
 ## M1 acceptance checklist
@@ -320,3 +322,13 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
 - **2026-12-02 (session 2, stop):** Stopped at the owner's request with a
   clean tree and nothing running; "Resume here" lists the next steps to
   propose.
+- **2026-12-03 (session 3, the owner's check of the Resources view):** In a
+  fresh profile with the installed VSIX the owner found four problems, all
+  fixed with a test each that fails without the fix (details in
+  R2-CROSS-FILE-DESIGN.md section 9): New Resource / New Tiled Screen failed
+  from the view's title bar (VS Code's argument taken for a preset); an
+  editor's own Export exported the file as it was before its save, and said
+  nothing (webview messages were handled side by side; the host now takes
+  them in order, D10, and reports the export); the view's Export now saves
+  first; Export Resources got an icon. Integration 66/66 twice, extension
+  unit 23/23. The owner rechecked: all OK.

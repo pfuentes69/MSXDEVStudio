@@ -74,6 +74,14 @@ interface Attached {
 
 export class VueEditorHost implements vscode.Disposable {
   private readonly attached = new Set<Attached>()
+  /**
+   * Every webview message is handled after the one before it, across views.
+   * An editor's Export is a save (an edit) and then an export: handled side by
+   * side, the export read the disk before the save landed and wrote last
+   * version's header. Two quick strokes were the same race — the second was
+   * checked against a document the first had not changed yet, and refused.
+   */
+  private queue: Promise<void> = Promise.resolve()
   private readonly subscriptions: vscode.Disposable[] = []
   /** Test hook: when set, dialogs are answered with it instead of shown, and recorded. */
   private dialogAnswer: boolean | null = null
@@ -113,7 +121,10 @@ export class VueEditorHost implements vscode.Disposable {
       // A webview is not trusted to send well-formed data (core/validate.ts).
       const parsed = parseVueMessage(raw)
       if (!parsed.ok) return this.log(`Vue editor: dropped a malformed message from ${this.pathOf(document.uri)}: ${parsed.error}`)
-      void this.received(view, parsed.message)
+      const message = parsed.message
+      this.queue = this.queue
+        .then(() => this.received(view, message))
+        .catch((error: unknown) => this.log(`Vue editor: ${message.type} from ${this.pathOf(document.uri)} failed: ${error instanceof Error ? error.message : String(error)}`))
     })
   }
 
@@ -244,7 +255,10 @@ export class VueEditorHost implements vscode.Disposable {
       }
       case 'resources:exportOne': {
         const { path, force } = args as { path: string; force?: boolean }
-        return this.builds.exportOneFromDisk(path, force ?? true)
+        // The desktop reports it in its Output panel, which a webview does not have.
+        const result = this.builds.exportOneFromDisk(path, force ?? true)
+        this.builds.reportExport(result)
+        return result
       }
       // The sheet-import dialog lists the project's resources for its file picker.
       case 'resources:list': {

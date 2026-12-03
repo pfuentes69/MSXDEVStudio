@@ -893,6 +893,37 @@ export function defineTests(): void {
       record('R2s3.pairSave', { saved: true })
       await restoreAll()
     })
+
+    it('two edits in quick succession both land: the host takes them in order', async () => {
+      const before = mapCells(MAP)
+      const first = before[0] === 1 ? 2 : 1
+      const second = before[1] === 1 ? 2 : 1
+      await vue().nextState(MAP, { type: 'test', op: 'twoEdits', first, second })
+      // A refused second edit sends the webview the document as it stands, and cell 1 goes back.
+      await until(() => mapCells(MAP)[0] === first && mapCells(MAP)[1] === second, 'both cells in the document')
+      const settled = await ask(MAP)
+      assert.equal(mapCells(MAP)[1], second, 'still there once the webview has heard back')
+      record('R2mvp.twoEdits', { lastRefusal: settled.lastRefusal ?? null })
+      await restoreAll()
+    })
+
+    it("the editor's Export saves, exports what it saved, and says so in VS Code", async () => {
+      const header = vscode.Uri.file(join(WS, 'content/level_map.c'))
+      const tile = mapCells(MAP)[0] === 1 ? 2 : 1
+      await vue().nextState(MAP, { type: 'test', op: 'setCell', x: 0, y: 0, tile })
+      await until(() => doc(MAP).isDirty && mapCells(MAP)[0] === tile, 'an unsaved change')
+      api.builds.lastExportReport = null
+      void vue().nextState(MAP, { type: 'test', op: 'exportButton' })
+      const report = await until(() => api.builds.lastExportReport, 'the export to be reported')
+      assert.match(report, /^res\/level\.map\.json → content\/level_map\.h \+ content\/level_map\.c: converted/)
+      assert.equal(doc(MAP).isDirty, false)
+      assert.equal(disk(MAP), doc(MAP).getText())
+      const exported = disk(header)
+      api.builds.exportOneFromDisk('res/level.map.json', true)
+      assert.equal(exported, disk(header), 'the header was written from the saved map, not the one before it')
+      record('R2mvp.editorExport', { report })
+      await restoreAll()
+    })
   })
 
   describe('R2 step 4: meta-tiles across the tileset, the map and the pose editor', () => {
@@ -1214,6 +1245,23 @@ export function defineTests(): void {
       assert.equal((JSON.parse(disk(made[2])) as TilesDoc).reserveTile0, true)
       assert.equal((JSON.parse(disk(made[3])) as MapDoc).tileset, 'res/title2.tiles.json')
       await until(() => tabFor(made[3]), 'the map to open')
+    })
+
+    it("run from the view's title bar, where VS Code passes its own argument, New asks instead of failing", async () => {
+      for (const command of ['msxdevstudio.newResource', 'msxdevstudio.newTiledScreen']) {
+        let settled = false
+        const result = Promise.resolve(vscode.commands.executeCommand(command, { id: 'msxdevstudio.resources' })).then(
+          (value) => ((settled = true), value),
+          (error: unknown) => ((settled = true), Promise.reject(error))
+        )
+        // Dismiss the question as Esc would, once it is up.
+        await until(async () => {
+          if (!settled) await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
+          await new Promise((resolve) => setTimeout(resolve, 200))
+          return settled
+        }, `${command} to ask, and to be dismissed`)
+        assert.equal(await result, undefined, command)
+      }
     })
 
     it('the MSX Resources view lists the project by kind, and exports one', async () => {
