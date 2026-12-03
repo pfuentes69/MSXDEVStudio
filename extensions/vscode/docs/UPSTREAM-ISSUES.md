@@ -11,9 +11,11 @@ Upstream `main` checked: `ba08e82` (same as this branch's baseline).
 
 ## Reported
 
-None yet.
+| Report | What | Status |
+| --- | --- | --- |
+| [PR #3](https://github.com/GaragusoPD/MSXDEVStudio/pull/3) (3 December 2026), branch `fix/build-stamp-after-cancel` on the fork, made from upstream `main` `ba08e82` | A build can fail after a cancelled build, until a Rebuild: the stamp is now removed after a cancel. The fix and test only, no extension code. Desktop build tests on Linux 49 passed, 1 skipped. | Open |
 
-## Found, fixed here, to report (draft awaiting the owner's OK)
+## Found, fixed here, reported (the text as drafted; the PR used the owner-approved rewrite)
 
 ### A build after a cancelled build can fail to link until Rebuild
 

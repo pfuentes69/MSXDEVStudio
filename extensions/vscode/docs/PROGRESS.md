@@ -31,9 +31,7 @@ container, the repository URL, a Linux test run (all green), and rough edges
 
 Present these options to the owner and let them choose:
 
-1. **Report the cancel bug upstream** (UPSTREAM-ISSUES.md has the draft: an
-   issue, or a PR with the fix and its test). The owner reviews the text
-   first.
+1. **Follow up on upstream PR #3** (the cancel bug; UPSTREAM-ISSUES.md).
 2. **An upstream PR** to `GaragusoPD/MSXDEVStudio` with the extension and the
    desktop-side improvements made for it (listed in UPSTREAM-ISSUES.md). Once
    accepted, the extension's repository URL moves to upstream.
