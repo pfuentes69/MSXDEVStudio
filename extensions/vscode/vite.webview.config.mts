@@ -58,7 +58,10 @@ export default defineConfig({
         world: resolve(__dirname, 'src/webview-vue/world.ts'),
         swsprites: resolve(__dirname, 'src/webview-vue/swsprites.ts'),
         btiles: resolve(__dirname, 'src/webview-vue/btiles.ts'),
-        metab: resolve(__dirname, 'src/webview-vue/metab.ts')
+        metab: resolve(__dirname, 'src/webview-vue/metab.ts'),
+        // Not editors: the desktop Resources panel's two import dialogs, each in a panel of its own.
+        'import-image': resolve(__dirname, 'src/webview-vue/import-image.ts'),
+        'import-sheet': resolve(__dirname, 'src/webview-vue/import-sheet.ts')
       },
       output: {
         format: 'es',

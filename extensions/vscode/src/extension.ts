@@ -13,6 +13,8 @@ import { join } from 'node:path'
 import { BuildController, type HostBuildCommand } from './host/build'
 import { DocumentService } from './host/documents'
 import { registerResourcesView, ResourcesView } from './host/resources-view'
+import { ThumbnailCache } from './host/thumbnails'
+import { BuildView, registerBuildView } from './host/build-view'
 import { MAP_VUE_VIEW_TYPE, registerVueEditors, TILES_VUE_VIEW_TYPE, VueEditorHost } from './host/vue-editors'
 import { EmulatorController } from './host/emulator'
 import { mcpConfigText, McpHost } from './host/mcp'
@@ -31,6 +33,7 @@ export interface ExtensionApi {
   vueEditors: VueEditorHost
   /** The "MSX Resources" view and the New Resource commands. */
   resourcesView: ResourcesView
+  buildView: BuildView
 }
 
 export async function activate(context: vscode.ExtensionContext): Promise<ExtensionApi> {
@@ -52,8 +55,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
   context.subscriptions.push(output, projects, emulator, builds, mcp)
   const vueEditors = new VueEditorHost(context.extensionUri, projects, builds, log)
   registerVueEditors(context, vueEditors)
-  const resourcesView = new ResourcesView(projects, documents, builds)
+  // Per workspace, so two windows never empty each other's thumbnails.
+  const storage = context.storageUri ?? context.globalStorageUri
+  const resourcesView = new ResourcesView(projects, documents, builds, new ThumbnailCache(join(storage.fsPath, 'thumbnails')))
   registerResourcesView(context, resourcesView)
+  const buildView = new BuildView(projects, builds, emulator)
+  registerBuildView(context, buildView)
 
   await projects.discover()
   log(`Project: ${projects.current ? `${projects.current.root}/${projects.current.projectFile}` : '(none found)'}`)
@@ -96,6 +103,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
   register('msxdevstudio.run', () => runBuild('run'))
   register('msxdevstudio.cancelBuild', () => builds.cancel())
   register('msxdevstudio.stopEmulator', () => emulator.stop())
+  register('msxdevstudio.showOutput', () => output.show(true))
   register('msxdevstudio.exportResources', async () => {
     const blocked = await builds.ensureSavedSnapshot('human')
     if (blocked) return void vscode.window.showErrorMessage(`MSXDEVStudio: ${blocked}`)
@@ -196,7 +204,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
     await mcp.start(mcpPort())
   }
 
-  return { documents, projects, toolchain, builds, emulator, mcp, output, vueEditors, resourcesView }
+  return { documents, projects, toolchain, builds, emulator, mcp, output, vueEditors, resourcesView, buildView }
 }
 
 export function deactivate(): void {

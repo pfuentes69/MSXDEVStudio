@@ -9,11 +9,11 @@ import { defineAsyncComponent, effectScope, h, watch } from 'vue'
 import { serializeResource } from '../../../../src/shared/msx/resource'
 import { paintLine, updateLayer } from '../../../../src/shared/sprite-editor'
 import { useResourcesStore } from '../../../../src/renderer/src/stores/resourcesStore'
-import { MSX1_PALETTE_RGB } from '../../../../src/shared/msx/palette'
 import SpriteEditorTab from '../../../../src/renderer/src/editors/sprite/SpriteEditorTab.vue'
 import { commit, doc, redo, saveSession, spriteSession, undo, type SpriteSession } from '../../../../src/renderer/src/editors/sprite/session'
 import { useImageImport } from '../../../../src/renderer/src/composables/useImageImport'
 import type { HostToVue, VueEditorState } from '../core/vue-protocol'
+import { probeSheetImport } from './probes'
 import { commonState, mountEditor, post } from './common'
 
 function serialized(session: SpriteSession): string {
@@ -73,32 +73,6 @@ function sheetDialog(): NonNullable<VueEditorState['sheetDialog']> {
     targetLocked: target?.disabled ?? false,
     target: target?.value ?? ''
   }
-}
-
-/** Test hook: the dialog's own apply step — into this file, or a new file of `destination` — one 16×16 cell, two colours. */
-async function probeSheetImport(path: string | null, destination: 'sprites' | 'tiles' = 'sprites', name = 'imported'): Promise<VueEditorState['sheetImport']> {
-  const indices = new Uint8Array(16 * 16)
-  for (let i = 0; i < indices.length; i++) indices[i] = i % 16 < 8 ? 8 : 0
-  const { applySheetImport } = await import('../../../../src/renderer/src/editors/sheet-import')
-  const outcome = await applySheetImport({
-    destination,
-    target: path,
-    name,
-    mode: 'sc2',
-    bitmapMode: 'sc5',
-    tileset: null,
-    sprite: { mode: 1, size: 16 },
-    cells: [{ width: 16, height: 16, indices }],
-    at: [{ col: 0, row: 0 }],
-    groups: [[0]],
-    palette: null,
-    rgb: [...MSX1_PALETTE_RGB],
-    blocks: false,
-    withMap: false,
-    duration: 8,
-    maxPlanes: 1
-  })
-  return { status: outcome.status, failed: Boolean(outcome.failed) }
 }
 
 function stateOf(session: SpriteSession): VueEditorState {

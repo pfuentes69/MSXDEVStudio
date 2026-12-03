@@ -8,40 +8,45 @@ session.
 
 **M1 approved (2 December). R2 complete (every desktop editor runs in VS
 Code), checked by the owner by eye. The MVP items R2 left are done (D12,
-minimal edits, the MSX Resources view), and the owner has checked the
-Resources view by eye (3 December).** Reports:
+minimal edits, the MSX Resources view), and so are the panels it still
+lacked (thumbnails, Import image/sheet, the MSX Build view), all checked by
+the owner by eye (3 December).** Reports:
 [M1-EVIDENCE.md](M1-EVIDENCE.md), [R1-VUE-SPIKE.md](R1-VUE-SPIKE.md),
 [R2-CROSS-FILE-DESIGN.md](R2-CROSS-FILE-DESIGN.md),
 [UPSTREAM-ISSUES.md](UPSTREAM-ISSUES.md).
 
 | Field | Value |
 | --- | --- |
-| Last session | 3 December 2026 (session 3): the owner's check of the Resources view, four fixes |
-| Branch | `vscode-feasibility`, local only, nothing pushed. Last commit: the session 3 fixes to the Resources view and the editors' Export |
+| Last session | 3 December 2026 (session 3): the owner's check of the Resources view (four fixes), then the missing panels |
+| Branch | `vscode-feasibility`, local only, nothing pushed. Last commit: the missing panels (thumbnails, import panels, MSX Build view) |
 | Upstream | `GaragusoPD/MSXDEVStudio` (fork parent), added locally as remote `upstream` (read-only); its `main` = our baseline `ba08e82` |
 | Working tree | Clean |
 | Processes left running | None |
-| Tests at stop | Integration 66/66 (twice, `caffeinate -d -i`); extension unit 23/23. No desktop code changed in session 3; at session 2's stop: shared+renderer 1592/1592, main the 60 macOS ENOEXEC failures of the baseline, root `npm run check` clean |
+| Tests at stop | Integration 75/75 on two of three full runs (`caffeinate -d -i`); the third failed only the 15 focus-routed undo tests (rough edge below). Extension unit 25/26: the failure is the flaky `build-real` cancel test (rough edge below). No desktop code changed in session 3; at session 2's stop: shared+renderer 1592/1592, main the 60 macOS ENOEXEC failures of the baseline, root `npm run check` clean |
 
 ## Resume here (next session)
 
 Present these options to the owner and let them choose:
 
-1. **The panels still missing in VS Code.** Resource thumbnails in the view
-   (the desktop's `resource-thumbnails`), the image import panel
-   (`imgRules`; MSXimg does not run on macOS, M1 finding 9), and the
-   emulator panel. The MCP `emulator_*` tools and Build and Run cover part
-   of the last one.
-2. **An upstream PR** to `GaragusoPD/MSXDEVStudio` with the desktop-side
+1. **An upstream PR** to `GaragusoPD/MSXDEVStudio` with the desktop-side
    improvements made for the extension (listed in UPSTREAM-ISSUES.md). They
    change no desktop behaviour and the desktop's tests cover them. Improvements,
    not bug fixes, so only if the owner wants it.
-3. **Packaging and polish for the MVP.** Release notes, the README as a user
+2. **Packaging and polish for the MVP.** Release notes, the README as a user
    guide, real icons for the editors, a `homepage`/repository URL in
    `package.json`, and a Windows/Linux test run (only macOS is tested).
-4. **Known rough edges to decide on.**
+3. **Known rough edges to decide on.**
    - VS Code's undo command is routed by focus, which makes the test suite
-     need the display awake.
+     need the display awake and the machine left alone: on 3 December one
+     full run lost focus and failed all 15 undo tests, the runs either side
+     passed 75/75.
+   - `build-real.test.ts` "cancel stops the whole process tree, and the next
+     build succeeds" is flaky (2 of 3 on a rerun, 3 December): the build
+     after a mid-compile cancel sometimes fails. It uses only the desktop's
+     `BuildService`; nothing it imports changed that day.
+   - Not in VS Code by choice: WebMSX (openMSX only), and an `imgRules`
+     editor (MSXimg does not run on macOS; rules are edited in the
+     `.msxproj` text).
    - Once (3 December, second of two full runs) the test VS Code did not quit
      after all tests passed, and the runner waited on it until it was killed.
      The first run that day quit normally.
@@ -332,3 +337,15 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   them in order, D10, and reports the export); the view's Export now saves
   first; Export Resources got an icon. Integration 66/66 twice, extension
   unit 23/23. The owner rechecked: all OK.
+- **2026-12-03 (session 3, the missing panels):** Thumbnails in the MSX
+  Resources view (the desktop's `thumbnailOf` as PNG icons plus a larger
+  hover; tree, not cards, by the owner's choice); Import Image / Import
+  Sheet, the desktop dialogs each in a panel on the editors' bridge; the MSX
+  Build view (the desktop's Run panel, openMSX only by the owner's choice).
+  Found and fixed on the way, each with a test that fails without the fix:
+  a fresh panel's import over earlier files was refused while the dialog
+  said "saved" (now the desktop's write unless the file has unsaved edits);
+  a refused or unsaved write is reported to the person; openMSX quitting on
+  its own was never noticed (status bar and view). Integration 75/75 on two
+  of three runs, extension unit 25/26 (both rough edges above). The owner
+  checked everything by eye: all OK.

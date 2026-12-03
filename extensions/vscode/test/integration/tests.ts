@@ -126,6 +126,33 @@ export function defineTests(): void {
       record('C.humanBuild', outcome)
     })
 
+    it('the MSX Build view shows the machine and target, the build as it runs and how it went, and the files it made', async () => {
+      const view = api.buildView
+      const statusLabel = (): string | undefined => {
+        const node = view.getChildren().find((row) => row.type === 'status')
+        return node ? String(view.getTreeItem(node).label) : undefined
+      }
+      const seen: string[] = []
+      const watching = api.builds.onDidChangeState(() => seen.push(statusLabel() ?? '(none)'))
+      try {
+        const { outcome } = await api.builds.run('build', 'human')
+        assert.ok(outcome.ok, outcome.summary)
+      } finally {
+        watching.dispose()
+      }
+      assert.ok(seen.includes('Building…'), `while it ran: ${seen.join(', ')}`)
+      assert.equal(statusLabel(), 'Last build succeeded')
+      const rows = view.getChildren()
+      assert.match(String(view.getTreeItem(rows[0]).description), /^MSX\S* · ROM /, 'machine · target')
+      const files = view.getChildren(rows.find((row) => row.type === 'artifacts'))
+      const rom = files.find((row) => row.type === 'artifact' && row.path === 'emul/rom/demo.rom')
+      assert.ok(rom, `the ROM among ${JSON.stringify(files)}`)
+      const item = view.getTreeItem(rom)
+      assert.match(String(item.description), /^emul\/rom · \d+(\.\d)? KB$/)
+      assert.equal(item.contextValue, 'msxArtifact', 'with its Reveal button')
+      record('C.buildView', { whileRunning: seen, rom: item.description })
+    })
+
     it('an agent build with unsaved files is blocked, and the person’s edit is untouched', async () => {
       const painted = await strokeTileset(6)
       await until(() => doc(TILES).getText() === painted.text && doc(TILES).isDirty, 'an unsaved stroke')
@@ -281,7 +308,26 @@ export function defineTests(): void {
       record('D.emulator', { status: JSON.parse(textOf(start)), booted: textOf(booted), settled: textOf(settled), satBefore, satAfter, xBefore: xOf(satBefore), xAfter: xOf(satAfter) })
       assert.ok(xOf(satAfter) > xOf(satBefore), `sprite 0 X moved right: ${xOf(satBefore)} → ${xOf(satAfter)}`)
       assert.notEqual(moved, game)
+      assert.ok(api.buildView.getChildren().some((row) => row.type === 'emulator'), 'the MSX Build view shows it running')
       assert.ok(!(await call('emulator_stop')).isError)
+      assert.ok(!api.buildView.getChildren().some((row) => row.type === 'emulator'), 'and not once it stopped')
+    })
+
+    it('openMSX quitting on its own is noticed: the MSX Build view stops showing it', async function () {
+      this.timeout(60000)
+      await api.emulator.start(api.projects.current!)
+      assert.ok(api.buildView.getChildren().some((row) => row.type === 'emulator'))
+      // What redraws the view and the status bar is the change event, not the status itself.
+      let announced = false
+      const listening = api.emulator.onDidChange((status) => (announced ||= !status.running))
+      try {
+        // As if its window were closed: openMSX exits, and nothing in the extension asked it to.
+        await api.emulator.command('exit', 2000).catch(() => undefined)
+        await until(() => announced, 'the controller to announce it', 10000)
+      } finally {
+        listening.dispose()
+      }
+      assert.ok(!api.buildView.getChildren().some((row) => row.type === 'emulator'))
     })
   })
 
@@ -1052,6 +1098,115 @@ export function defineTests(): void {
     })
   })
 
+  describe('MVP panels: Import image and Import sheet', () => {
+    const PROJECT = vscode.Uri.file(join(WS, 'demo.msxproj'))
+    const [PICTURE, PICTURE_MAP, CUT] = ['res/picture.tiles.json', 'res/picture.map.json', 'res/cut.tiles.json'].map((path) => vscode.Uri.file(join(WS, path)))
+    const vue = (): ExtensionApi['vueEditors'] => api.vueEditors
+    /** The panel's next state after `message`; asked again until the panel has loaded and answers. */
+    const askPanel = (message: Parameters<ExtensionApi['vueEditors']['nextState']>[1]): Promise<VueEditorState> =>
+      until(() => vue().nextState(PROJECT, message, 0, 3000).catch(() => null), 'the panel to answer')
+    /** Runs the dialog once (pick, name, Create tileset) and waits for the line it shows. */
+    const importPicture = async (name: string, width: number): Promise<VueEditorState> => {
+      await askPanel({ type: 'test', op: 'state' })
+      void vue().nextState(PROJECT, { type: 'test', op: 'importPicture', name, width })
+      return until(async () => {
+        const state = await vue().nextState(PROJECT, { type: 'test', op: 'state' }, 0, 3000).catch(() => null)
+        return state?.importSaved ? state : null
+      }, 'the dialog to say what it saved')
+    }
+    const opened = (uri: vscode.Uri): boolean =>
+      vscode.window.tabGroups.all.some((group) => group.tabs.some((tab) => (tab.input as { uri?: vscode.Uri } | undefined)?.uri?.toString() === uri.toString()))
+
+    before(async () => {
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+    })
+
+    after(async () => {
+      vue().answerDialogs(null)
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors')
+      for (const uri of [PICTURE, PICTURE_MAP, CUT]) if (existsSync(uri.fsPath)) unlinkSync(uri.fsPath)
+    })
+
+    it('Import Image opens the desktop dialog in a panel; a picture becomes a tileset and the map that redraws it', async () => {
+      await vscode.commands.executeCommand('msxdevstudio.importImage')
+      const state = await importPicture('picture', 16)
+      assert.match(state.importSaved ?? '', /^res\/picture\.tiles\.json — \d+ tiles; res\/picture\.map\.json — 2×2/, state.importSaved ?? '')
+      const map = JSON.parse(disk(PICTURE_MAP)) as MapDoc
+      assert.equal(map.tileset, 'res/picture.tiles.json')
+      assert.ok((JSON.parse(disk(PICTURE)) as TilesDoc).count > 0)
+      for (const uri of [PICTURE, PICTURE_MAP]) assert.equal((await vscode.workspace.openTextDocument(uri)).isDirty, false, 'written, so saved')
+      record('MVPpanels.importImage', { saved: state.importSaved })
+    })
+
+    it('importing again under the same name asks first, then overwrites both files', async () => {
+      const asked = vue().askedDialogs().length
+      vue().answerDialogs(true)
+      // A wider picture this time: a 3 × 2 map, where the first was 2 × 2.
+      const state = await importPicture('picture', 24)
+      assert.match(vue().askedDialogs().slice(asked).join('\n'), /res\/picture\.tiles\.json and res\/picture\.map\.json already exist\. Overwrite\?/)
+      assert.match(state.importSaved ?? '', /^res\/picture\.tiles\.json — \d+ tiles; res\/picture\.map\.json — 3×2/, state.importSaved ?? '')
+      // The same two tiles, so the tileset reads the same; the map is what shows the new picture.
+      await until(() => (JSON.parse(disk(PICTURE_MAP)) as MapDoc).width === 3, 'the map to be overwritten')
+      for (const uri of [PICTURE, PICTURE_MAP]) assert.equal((await vscode.workspace.openTextDocument(uri)).isDirty, false, 'written, so saved')
+    })
+
+    it("the dialog's close button closes the panel", async () => {
+      assert.equal(vue().viewsOf(PROJECT), 1)
+      void vue().nextState(PROJECT, { type: 'test', op: 'closeDialog' })
+      await until(() => vue().viewsOf(PROJECT) === 0, 'the panel to close')
+    })
+
+    it('a new panel, which never read them, overwrites the files of an earlier import once asked', async () => {
+      await vscode.commands.executeCommand('msxdevstudio.importImage')
+      const asked = vue().askedDialogs().length
+      vue().answerDialogs(true)
+      const state = await importPicture('picture', 16)
+      assert.match(vue().askedDialogs().slice(asked).join('\n'), /already exist\. Overwrite\?/)
+      assert.match(state.importSaved ?? '', /^res\/picture\.tiles\.json — \d+ tiles; res\/picture\.map\.json — 2×2/, state.importSaved ?? '')
+      await until(() => (JSON.parse(disk(PICTURE_MAP)) as MapDoc).width === 2, 'the map to be overwritten')
+      void vue().nextState(PROJECT, { type: 'test', op: 'closeDialog' })
+      await until(() => vue().viewsOf(PROJECT) === 0, 'the panel to close')
+    })
+
+    it('a write over a file with unsaved edits is refused, and the person is told; the edits stay', async () => {
+      const document = await vscode.workspace.openTextDocument(PICTURE)
+      const saved = document.getText()
+      const edit = new vscode.WorkspaceEdit()
+      edit.insert(PICTURE, document.positionAt(saved.length), ' ')
+      assert.ok(await vscode.workspace.applyEdit(edit))
+      const edited = document.getText()
+      assert.ok(document.isDirty)
+      try {
+        await vscode.commands.executeCommand('msxdevstudio.importImage')
+        const reported = vue().refusedWrites.length
+        vue().answerDialogs(true)
+        await importPicture('picture', 24)
+        await until(() => vue().refusedWrites.slice(reported).some((line) => line.startsWith('res/picture.tiles.json not saved')), 'the refusal to be reported')
+        assert.equal(document.getText(), edited, 'the unsaved edit is still there')
+        assert.ok(document.isDirty)
+      } finally {
+        const undo = new vscode.WorkspaceEdit()
+        undo.replace(PICTURE, new vscode.Range(document.positionAt(0), document.positionAt(document.getText().length)), saved)
+        await vscode.workspace.applyEdit(undo)
+        await document.save()
+        void vue().nextState(PROJECT, { type: 'test', op: 'closeDialog' })
+        await until(() => vue().viewsOf(PROJECT) === 0, 'the panel to close')
+      }
+    })
+
+    it('Import Sheet opens the sheet dialog with every destination; an import into a new file saves it and opens it', async () => {
+      await vscode.commands.executeCommand('msxdevstudio.importSheet')
+      const shown = await askPanel({ type: 'test', op: 'state' })
+      assert.equal(shown.sheetDialog?.open, true, 'the destination picker is up')
+      void vue().nextState(PROJECT, { type: 'test', op: 'sheetImportNew', destination: 'tiles', name: 'cut' })
+      await until(() => existsSync(CUT.fsPath), 'the new tileset to be written')
+      await until(() => opened(CUT), 'a tab for it')
+      assert.ok((JSON.parse(disk(CUT)) as TilesDoc).count > 0)
+      assert.equal((await vscode.workspace.openTextDocument(CUT)).isDirty, false, 'written, so saved')
+      record('MVPpanels.importSheet', { opened: true })
+    })
+  })
+
   describe('R2 step 6: the remaining desktop editors', () => {
     const vue = (): ExtensionApi['vueEditors'] => api.vueEditors
     const ask = (uri: vscode.Uri): Promise<VueEditorState> => vue().nextState(uri, { type: 'test', op: 'state' })
@@ -1275,6 +1430,33 @@ export function defineTests(): void {
       const status = await vscode.commands.executeCommand<string>('msxdevstudio.exportResource', { type: 'file', path: 'res/tiles.tiles.json' })
       assert.notEqual(status, 'failed')
       record('R2mvp.resources', { kinds: groups.map((group) => group.kind), exportStatus: status })
+    })
+
+    it("each file's icon is its thumbnail, its hover a larger one; a map's follows its tileset", async () => {
+      const view = api.resourcesView
+      const itemFor = (path: string): vscode.TreeItem => view.getTreeItem({ type: 'file', path })
+      const tileset = itemFor('res/tiles.tiles.json')
+      const icon = tileset.iconPath as vscode.Uri
+      assert.ok(icon instanceof vscode.Uri, 'a picture, not the file icon')
+      const png = readFileSync(icon.fsPath)
+      assert.equal(png.subarray(1, 4).toString('ascii'), 'PNG')
+      assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [32, 32], 'drawn at 16 px, sharp at 2×')
+      const tooltip = tileset.tooltip as vscode.MarkdownString
+      const preview = /!\[[^\]]*\]\(([^)]+)\)/.exec(tooltip.value)?.[1]
+      assert.ok(preview && existsSync(vscode.Uri.parse(preview).fsPath), 'the hover shows the larger picture')
+      assert.equal(itemFor('res/sfx.sfx.json').iconPath, undefined, 'a sound has no picture, so it keeps its file icon')
+      // The map is drawn with tiles.tiles.json: a change saved there is a new picture of the map.
+      const mapIcon = (itemFor('res/level.map.json').iconPath as vscode.Uri).toString()
+      const original = disk(TILES)
+      try {
+        const tiles = JSON.parse(original) as TilesDoc
+        tiles.tiles[0].pattern = tiles.tiles[0].pattern.map((row) => row ^ 0xff)
+        writeFileSync(TILES.fsPath, `${JSON.stringify(tiles, null, 2)}\n`)
+        assert.notEqual((itemFor('res/level.map.json').iconPath as vscode.Uri).toString(), mapIcon)
+      } finally {
+        writeFileSync(TILES.fsPath, original)
+      }
+      record('R2mvp.thumbnails', { icon: icon.path.split('/').pop(), preview: preview?.split('/').pop() })
     })
   })
 }

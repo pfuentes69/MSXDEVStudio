@@ -554,9 +554,36 @@ editor's own Undo worked. Also confirmed:
   desktop store and panel, the extension's commands and its MCP
   `create_resource` all use. The extension's old approximation (a parse of
   `{}`, and no screens at all) is gone. Tests: group "R2 MVP: resources".
-- **Still open:** the desktop's thumbnails in the resource list, its image
-  import panel (`imgRules`), and the emulator panel. The MCP tools and VS
-  Code's explorer cover part of this.
+- **The panels R2 left: done (3 December).** What the desktop's Resources
+  and Run panels show that VS Code did not:
+  - **Thumbnails.** The host renders the desktop's `thumbnailOf` to PNG
+    (`core/png.ts`, nearest-neighbour, no dependency) in the workspace
+    storage, remade when the file, or a map's tileset, changes on disk
+    (`host/thumbnails.ts`). Each file's icon is its 32 × 32 thumbnail, its
+    hover a 192 × 192 one. A tree, not a card grid (the owner's choice):
+    native keyboard and theme behaviour.
+  - **Import image / Import sheet.** The desktop dialogs, unchanged, each in a
+    panel (`webview-vue/import-image.ts`, `import-sheet.ts`). A panel runs on
+    the editors' bridge with the project file as its document, which it only
+    reads (`VueEditorHost.openPanel`); closing the dialog closes the panel.
+    The tracker called this "the imgRules panel", but the desktop's Import
+    image is the pure-JS converter, not MSXimg; `imgRules` stay a project
+    setting, and MSXimg still does not run on macOS.
+    Two bridge fixes came with it, each tested: a write of a file the webview
+    never read (an import over an earlier one, once the dialog asked) is now
+    the desktop's unconditional write unless the file has unsaved edits; and
+    a refused or unsaved *write* is reported to the person, since the dialog
+    that made it has already said "saved". A refused stroke stays silent
+    (D10). The case where VS Code declines a save (the file changed on disk
+    first) is reported too, but only reachable by a race, so it has no test.
+  - **MSX Build view.** The desktop's Run panel: machine and target, the
+    build as it runs and how it went, openMSX running, and the built files
+    with size and Reveal; Build, Run, Cancel and Stop in its title bar
+    (`host/build-view.ts`). openMSX only, no WebMSX (the owner's choice: the
+    agent's tools drive openMSX). The built files are read from disk, so the
+    list is there before this session's first build. `EmulatorController`
+    now notices openMSX quitting on its own (a closed window), which the
+    status bar also missed.
 - **Owner's check of the Resources view (3 December).** In a fresh profile
   with the installed VSIX, the owner found four problems, all fixed the same
   day with a test each that fails without the fix:

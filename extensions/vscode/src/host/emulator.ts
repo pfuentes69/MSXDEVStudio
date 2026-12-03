@@ -24,6 +24,12 @@ export class EmulatorController implements vscode.Disposable {
   private readonly session = new OpenMsxSession()
   private readonly changed = new vscode.EventEmitter<EmulatorStatus>()
   readonly onDidChange = this.changed.event
+  /**
+   * The session does not say when openMSX goes away on its own (its window
+   * closed, a crash): while it runs, this looks once a second, so the status
+   * bar and the MSX Build view do not go on showing it.
+   */
+  private watching: ReturnType<typeof setInterval> | undefined
 
   constructor(
     private readonly openmsx: () => string | null,
@@ -45,6 +51,12 @@ export class EmulatorController implements vscode.Disposable {
       throw new Error(`openMSX did not start: ${error instanceof Error ? error.message : String(error)}. Log: ${this.session.log.slice(-5).join(' | ')}`, { cause: error })
     }
     this.changed.fire(this.status())
+    clearInterval(this.watching)
+    this.watching = setInterval(() => {
+      if (this.status().running) return
+      clearInterval(this.watching)
+      this.changed.fire(this.status())
+    }, 1000)
     return this.status()
   }
 
@@ -61,6 +73,7 @@ export class EmulatorController implements vscode.Disposable {
   }
 
   stop(): void {
+    clearInterval(this.watching)
     this.session.stop()
     this.changed.fire(this.status())
   }
@@ -78,6 +91,7 @@ export class EmulatorController implements vscode.Disposable {
   }
 
   dispose(): void {
+    clearInterval(this.watching)
     this.session.stop()
     this.changed.dispose()
   }

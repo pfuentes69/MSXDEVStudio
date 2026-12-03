@@ -180,12 +180,14 @@
       {
         "command": "msxdevstudio.cancelBuild",
         "title": "Cancel Build",
-        "category": "MSXDEVStudio"
+        "category": "MSXDEVStudio",
+        "icon": "$(debug-stop)"
       },
       {
         "command": "msxdevstudio.stopEmulator",
         "title": "Stop openMSX",
-        "category": "MSXDEVStudio"
+        "category": "MSXDEVStudio",
+        "icon": "$(stop-circle)"
       },
       {
         "command": "msxdevstudio.startMcp",
@@ -219,6 +221,16 @@
         "category": "MSXDEVStudio"
       },
       {
+        "command": "msxdevstudio.importImage",
+        "title": "Import Image\u2026",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.importSheet",
+        "title": "Import Sheet\u2026",
+        "category": "MSXDEVStudio"
+      },
+      {
         "command": "msxdevstudio.refreshResources",
         "title": "Refresh Resources",
         "category": "MSXDEVStudio",
@@ -229,6 +241,23 @@
         "title": "Export",
         "category": "MSXDEVStudio",
         "icon": "$(export)"
+      },
+      {
+        "command": "msxdevstudio.showOutput",
+        "title": "Show Build Output",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.refreshBuild",
+        "title": "Refresh Build View",
+        "category": "MSXDEVStudio",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "msxdevstudio.revealArtifact",
+        "title": "Reveal in File Manager",
+        "category": "MSXDEVStudio",
+        "icon": "$(folder-opened)"
       }
     ],
     "taskDefinitions": [
@@ -303,6 +332,10 @@
         {
           "id": "msxdevstudio.resources",
           "name": "MSX Resources"
+        },
+        {
+          "id": "msxdevstudio.build",
+          "name": "MSX Build"
         }
       ]
     },
@@ -326,7 +359,57 @@
         {
           "command": "msxdevstudio.newTiledScreen",
           "when": "view == msxdevstudio.resources",
-          "group": "more"
+          "group": "more@1"
+        },
+        {
+          "command": "msxdevstudio.importImage",
+          "when": "view == msxdevstudio.resources",
+          "group": "more@2"
+        },
+        {
+          "command": "msxdevstudio.importSheet",
+          "when": "view == msxdevstudio.resources",
+          "group": "more@3"
+        },
+        {
+          "command": "msxdevstudio.build",
+          "when": "view == msxdevstudio.build && !msxdevstudio.building",
+          "group": "navigation@1"
+        },
+        {
+          "command": "msxdevstudio.run",
+          "when": "view == msxdevstudio.build && !msxdevstudio.building",
+          "group": "navigation@2"
+        },
+        {
+          "command": "msxdevstudio.cancelBuild",
+          "when": "view == msxdevstudio.build && msxdevstudio.building",
+          "group": "navigation@3"
+        },
+        {
+          "command": "msxdevstudio.stopEmulator",
+          "when": "view == msxdevstudio.build && msxdevstudio.emulatorRunning",
+          "group": "navigation@4"
+        },
+        {
+          "command": "msxdevstudio.rebuild",
+          "when": "view == msxdevstudio.build",
+          "group": "more@1"
+        },
+        {
+          "command": "msxdevstudio.clean",
+          "when": "view == msxdevstudio.build",
+          "group": "more@2"
+        },
+        {
+          "command": "msxdevstudio.showOutput",
+          "when": "view == msxdevstudio.build",
+          "group": "more@3"
+        },
+        {
+          "command": "msxdevstudio.refreshBuild",
+          "when": "view == msxdevstudio.build",
+          "group": "more@4"
         }
       ],
       "view/item/context": [
@@ -334,11 +417,25 @@
           "command": "msxdevstudio.exportResource",
           "when": "view == msxdevstudio.resources && viewItem == msxResource",
           "group": "inline"
+        },
+        {
+          "command": "msxdevstudio.revealArtifact",
+          "when": "view == msxdevstudio.build && viewItem == msxArtifact",
+          "group": "inline"
+        },
+        {
+          "command": "msxdevstudio.stopEmulator",
+          "when": "view == msxdevstudio.build && viewItem == msxEmulator",
+          "group": "inline"
         }
       ],
       "commandPalette": [
         {
           "command": "msxdevstudio.exportResource",
+          "when": "false"
+        },
+        {
+          "command": "msxdevstudio.revealArtifact",
           "when": "false"
         }
       ]

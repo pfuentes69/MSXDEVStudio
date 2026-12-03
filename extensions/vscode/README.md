@@ -21,16 +21,25 @@ is built is in [docs/PLAN.md](docs/PLAN.md).
   changes made outside VS Code all work through VS Code's own document
   handling, and a change that touches several files is one undo step.
 - **Resources.** The **MSX Resources** view in the Explorer lists the
-  project's resources by kind. A click opens one in its editor; Export sits
-  on each file, and New Resource, Export All and Refresh in the view's title
-  bar.
+  project's resources by kind. Each file's icon is its thumbnail, as the
+  desktop's cards show it; hover over it to see it larger. A click opens one
+  in its editor; Export sits on each file, and New Resource, Export All and
+  Refresh in the view's title bar. Its **…** menu has New Tiled Screen,
+  **Import Image** (a picture into a new tileset and the map that redraws it)
+  and **Import Sheet** (a sheet cut into tiles, a map, animated tiles,
+  meta-tiles or sprites): the desktop's own dialogs, each in a panel.
 - **Build.** Export resources, Build, Rebuild, Clean and Cancel, as commands
   and as tasks of type `msxdevstudio`. Unsaved project files are saved before a
   build. The build fails if a resource fails to export, even when MSXgl itself
   succeeds, because MSXgl would otherwise compile an outdated header. Errors
   appear in the Problems panel and take you to the file and line.
 - **Run.** Build and Run builds, then boots the ROM in one openMSX session.
-  You and an agent use the same session.
+  You and an agent use the same session. The **MSX Build** view in the
+  Explorer shows the machine and target, the build as it runs and how the
+  last one went, whether openMSX is running, and the files the build made
+  with their sizes (click to find one in the Explorer, or reveal it in the
+  file manager). Build, Run and Stop are in its title bar; Rebuild and Clean
+  in its **…** menu.
 - **MCP server for agents.** The desktop app's MCP tools (`build`,
   `read_resource`/`write_resource`, `emulator_*` and the rest), served over
   HTTP on `127.0.0.1`. They act on the open project through the same code as
@@ -96,12 +105,15 @@ All are under **MSXDEVStudio:** in the Command Palette.
 | Open Map beside its Tileset | Opens a map, and the tileset it draws with in the next column |
 | New Resource… | A kind (with the desktop's descriptions), a name and, for the kinds that have one, a mode; the file gets the desktop's defaults and opens in its editor |
 | New Tiled Screen… | A tileset with tile 0 reserved and a one-screen map over it |
+| Import Image… | The desktop's Import image dialog: a picture into a new tileset and its map |
+| Import Sheet… | The desktop's sheet import: a sheet into a new or existing resource |
 | Open as JSON Text | Opens the active resource as text, beside the editor |
 | Check Toolchain | Runs each tool and reports what was found |
 | Export Resources | Exports `res/` to C headers, as a build does first |
 | Build / Rebuild / Clean | MSXgl's steps, through the desktop app's build service |
 | Build and Run in openMSX | Builds, then boots the ROM in the shared openMSX session |
 | Cancel Build / Stop openMSX | Stops the build, or closes openMSX |
+| Show Build Output | The MSXDEVStudio output channel: build logs and export results |
 | Start / Stop MCP Server | Starts or stops the server for agents |
 | Write .mcp.json for Claude Code | Adds the server to the project's `.mcp.json` |
 
@@ -132,8 +144,9 @@ When you run `claude -p` from a script, close its standard input
   last valid version, says so, and changes nothing. A tab that is hidden is
   rebuilt when shown again (VS Code frees hidden webviews); what it held was
   in the document, so nothing is lost. The desktop's Resources panel is replaced
-  by the MSX Resources view and the New Resource commands; its thumbnails,
-  image import panel and emulator panel are not in VS Code.
+  by the MSX Resources view, its menus and the import panels, and its Run
+  panel by the MSX Build view. openMSX is the one emulator (no WebMSX), and
+  `imgRules` are edited in the `.msxproj` text.
 - **macOS needs native tools.** See Requirements. On macOS, `imgRules`
   (MSXimg), DSK targets (msxtar) and the generated `build.sh` launchers do not
   work. ROM projects do not need them.

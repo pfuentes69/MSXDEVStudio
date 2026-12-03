@@ -41,6 +41,10 @@ export type HostToVue =
   | { type: 'test'; op: 'twoEdits'; first: number; second: number }
   /** The map editor's Export button: save, then export through the desktop's resources store. */
   | { type: 'test'; op: 'exportButton' }
+  /** The Import image panel: pick a generated picture (`width` × 16, two colours), name it, press Create tileset. */
+  | { type: 'test'; op: 'importPicture'; name: string; width: number }
+  /** A panel's dialog: press its close button (×). */
+  | { type: 'test'; op: 'closeDialog' }
   /** Calls `window.confirm`, and reports what came back. */
   | { type: 'test'; op: 'confirmProbe' }
   /** Asks through `ask()`, as the desktop editors now do, and reports the answer. */
@@ -80,7 +84,8 @@ export type VueToHost =
   /**
    * One gesture: every file it changed, serialized as a desktop save would
    * write it, each with the sequence number of the text it was based on (null
-   * for a file the webview never read, which must not exist yet).
+   * for a file the webview never read, which must not exist yet — unless it is
+   * a write, `save`, which replaces a file that has no unsaved edits).
    */
   | { type: 'edit'; files: EditedFile[] }
   /** An editor opened another file (an import's target, a new file): show it in VS Code. */
@@ -88,6 +93,8 @@ export type VueToHost =
   /** The editor's own Undo/Redo button: run VS Code's, on this document (the history is VS Code's). */
   | { type: 'undo' }
   | { type: 'redo' }
+  /** A panel's dialog was closed (Import image, Import sheet): close the panel. */
+  | { type: 'close' }
   /** Any other desktop IPC channel the editor called. */
   | { type: 'invoke'; id: number; channel: string; args: unknown }
   /** What the editor shows now (answers `test: state`, and is sent after every load). */
@@ -142,6 +149,8 @@ export interface VueEditorState {
   sheetDialog?: { open: boolean; destinationLocked: boolean; targetLocked: boolean; target: string }
   /** The last `sheetImport` test's outcome line. */
   sheetImport?: { status: string; failed: boolean }
+  /** The Import image panel: the line the dialog showed after the last `importPicture`. */
+  importSaved?: string | null
   /** The last `imageImport` test's outcome. */
   imageImport?: { ok: boolean; error?: string; width?: number; height?: number; colors?: number }
   /** Desktop colour variables as the page resolves them, beside the VS Code ones they should equal. */

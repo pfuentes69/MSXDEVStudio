@@ -109,6 +109,22 @@ export class VueEditorHost implements vscode.Disposable {
     return { resolveCustomTextEditor: (document, panel) => this.resolve(document, panel, entry) }
   }
 
+  /**
+   * A desktop dialog that edits no document of its own — Import image, Import
+   * sheet — in a panel. It runs on the same bridge as an editor, with the
+   * project file as its document (which it only reads), so the files it
+   * creates are VS Code edits, refused and reported the same way. Kept alive
+   * while hidden: a picture loaded and tuned is not lost to a tab switch.
+   */
+  async openPanel(entry: 'import-image' | 'import-sheet', title: string): Promise<vscode.WebviewPanel | undefined> {
+    const project = this.projects.projectFileUri()
+    if (!project) return void vscode.window.showErrorMessage('MSXDEVStudio: no project is open.')
+    const document = await vscode.workspace.openTextDocument(project)
+    const panel = vscode.window.createWebviewPanel(`msxdevstudio.${entry}`, title, vscode.ViewColumn.Active, { retainContextWhenHidden: true })
+    this.resolve(document, panel, entry)
+    return panel
+  }
+
   private resolve(document: vscode.TextDocument, panel: vscode.WebviewPanel, entry: string): void {
     this.log(`Vue editor (${entry}): opened ${document.uri.fsPath}`)
     const root = vscode.Uri.joinPath(this.extensionUri, 'dist', 'vue')
@@ -167,6 +183,9 @@ export class VueEditorHost implements vscode.Disposable {
     this.dialogAnswer = answer
   }
 
+  /** Writes refused and reported to the person, in order (a test hook). */
+  readonly refusedWrites: string[] = []
+
   /** The questions the editors asked, in order. */
   askedDialogs(): string[] {
     return [...this.dialogs]
@@ -193,6 +212,9 @@ export class VueEditorHost implements vscode.Disposable {
       }
       case 'edit':
         await this.applyEdit(entry, message.files)
+        return
+      case 'close':
+        entry.panel.dispose()
         return
       case 'openFile':
         await vscode.commands.executeCommand('vscode.open', this.uriOf(message.path), { preview: false, preserveFocus: true })
@@ -307,7 +329,11 @@ export class VueEditorHost implements vscode.Disposable {
   private async applyEdit(entry: Attached, files: EditedFile[]): Promise<void> {
     const stale = files.filter((file) => {
       const current = this.currentText(this.uriOf(file.path))
-      if (file.base === null) return current !== null
+      // A write of a file this webview never read is the desktop's `fs:write`
+      // over whatever is there — an import saved under a name already taken,
+      // which the dialog asked about first. It replaces what is on disk, never
+      // unsaved edits of the person's: those make it stale like any other.
+      if (file.base === null) return current !== null && !(file.save && !this.openDocument(this.uriOf(file.path))?.isDirty)
       const held = entry.known.get(file.path)
       return !held || held.seq !== file.base || held.text !== current
     })
@@ -364,8 +390,7 @@ export class VueEditorHost implements vscode.Disposable {
     const own = this.pathOf(entry.document.uri)
     for (const file of files) {
       if (file.save && (file.path === own || !wasDirty.has(file.path))) {
-        const document = this.openDocument(this.uriOf(file.path))
-        if (document?.isDirty) await document.save()
+        await this.saveOrReport(this.openDocument(this.uriOf(file.path)), file.path)
       } else {
         entry.touched.add(file.path)
       }
@@ -376,8 +401,7 @@ export class VueEditorHost implements vscode.Disposable {
     // store is clean once VS Code holds the change, so the pair is saved here.
     if (files.some((file) => file.save && file.path === own)) {
       for (const path of entry.touched) {
-        const document = this.openDocument(this.uriOf(path))
-        if (document?.isDirty) await document.save()
+        await this.saveOrReport(this.openDocument(this.uriOf(path)), path)
       }
       entry.touched.clear()
     }
@@ -518,9 +542,31 @@ export class VueEditorHost implements vscode.Disposable {
   }
 
   /** Tells the webview why, and sends the current text of each file so it reloads. */
+  /**
+   * Saves a document a write changed. VS Code declines a save when the file on
+   * disk is newer than the document (someone wrote it outside VS Code), and
+   * says nothing: the edit stays, unsaved, and the person is told.
+   */
+  private async saveOrReport(document: vscode.TextDocument | undefined, path: string): Promise<void> {
+    if (!document?.isDirty || (await document.save())) return
+    const message = `${path} not saved: VS Code did not save it (has it changed on disk?); the change is in its unsaved document`
+    this.log(`Vue editor: ${message}`)
+    this.refusedWrites.push(message)
+    void vscode.window.showWarningMessage(`MSXDEVStudio: ${message}`)
+  }
+
   private refuse(entry: Attached, files: EditedFile[], reason: string): void {
     this.log(`Vue editor: edit refused: ${reason}`)
     this.post(entry, { type: 'refused', reason })
+    // A stroke that loses the race is one gesture, redrawn from the document
+    // (D10). A write is a save the person asked for — an import, the editor's
+    // Save — and its dialog cannot know it was refused: say so here.
+    const written = files.filter((file) => file.save).map((file) => file.path)
+    if (written.length) {
+      const message = `${written.join(', ')} not saved: ${reason}`
+      this.refusedWrites.push(message)
+      void vscode.window.showWarningMessage(`MSXDEVStudio: ${message}`)
+    }
     for (const file of files) {
       const text = this.currentText(this.uriOf(file.path))
       if (text === null) continue
@@ -595,6 +641,10 @@ export function registerVueEditors(context: vscode.ExtensionContext, host: VueEd
       })
     )
   }
+  context.subscriptions.push(
+    vscode.commands.registerCommand('msxdevstudio.importImage', () => host.openPanel('import-image', 'Import image')),
+    vscode.commands.registerCommand('msxdevstudio.importSheet', () => host.openPanel('import-sheet', 'Import sheet'))
+  )
 }
 
 function parsesAsJson(text: string): boolean {

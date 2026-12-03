@@ -43,6 +43,9 @@ export class BuildController implements vscode.Disposable {
   readonly onDidOutput = this.lineEmitter.event
   private readonly done = new vscode.EventEmitter<BuildOutcome>()
   readonly onDidFinish = this.done.event
+  private readonly stateChanged = new vscode.EventEmitter<void>()
+  /** A build started, or one ended (finished, failed, canceled or blocked): `running` and `lastOutcome` changed. */
+  readonly onDidChangeState = this.stateChanged.event
 
   constructor(
     private readonly projects: ProjectService,
@@ -192,6 +195,7 @@ export class BuildController implements vscode.Disposable {
     if (channel === 'build:started') {
       this.lines = []
       this.diagnostics.clear()
+      this.stateChanged.fire()
     } else if (channel === 'build:output') {
       const { channel: stream, lines } = payload as { channel: string; lines: string[] }
       for (const line of lines) this.output.appendLine(line)
@@ -225,6 +229,7 @@ export class BuildController implements vscode.Disposable {
   }
 
   private report(outcome: BuildOutcome, origin: BuildOrigin): void {
+    this.stateChanged.fire()
     this.output.appendLine(`Result #${outcome.buildId}: ${outcome.summary} [export ${outcome.stages.export}, compile ${outcome.stages.compile}, launch ${outcome.stages.launch}]`)
     if (origin === 'agent') return
     if (outcome.ok) void vscode.window.setStatusBarMessage(`$(check) MSXDEVStudio: ${outcome.summary}`, 8000)
@@ -240,5 +245,6 @@ export class BuildController implements vscode.Disposable {
     this.diagnostics.dispose()
     this.lineEmitter.dispose()
     this.done.dispose()
+    this.stateChanged.dispose()
   }
 }

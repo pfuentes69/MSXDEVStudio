@@ -22,6 +22,7 @@ import { presetName, resourcePreset } from '../core/validate'
 import type { BuildController } from './build'
 import type { DocumentService } from './documents'
 import type { ProjectService } from './project'
+import type { ThumbnailCache } from './thumbnails'
 
 const KINDS = Object.keys(RESOURCE_SUFFIXES) as ResourceKind[]
 
@@ -31,11 +32,13 @@ export class ResourcesView implements vscode.TreeDataProvider<Node>, vscode.Disp
   private readonly changed = new vscode.EventEmitter<void>()
   readonly onDidChangeTreeData = this.changed.event
   private readonly subscriptions: vscode.Disposable[] = []
+  private pending: ReturnType<typeof setTimeout> | undefined
 
   constructor(
     private readonly projects: ProjectService,
     private readonly documents: DocumentService,
-    private readonly builds: BuildController
+    private readonly builds: BuildController,
+    private readonly thumbnails: ThumbnailCache
   ) {
     const watcher = vscode.workspace.createFileSystemWatcher('**/*.json')
     this.subscriptions.push(
@@ -43,12 +46,20 @@ export class ResourcesView implements vscode.TreeDataProvider<Node>, vscode.Disp
       watcher,
       watcher.onDidCreate(() => this.refresh()),
       watcher.onDidDelete(() => this.refresh()),
+      // A save changes a thumbnail; saves come in bursts (a map and its tileset), so once for the burst.
+      watcher.onDidChange(() => this.refreshSoon()),
       projects.onDidChange(() => this.refresh())
     )
   }
 
   dispose(): void {
+    clearTimeout(this.pending)
     for (const subscription of this.subscriptions) subscription.dispose()
+  }
+
+  private refreshSoon(): void {
+    clearTimeout(this.pending)
+    this.pending = setTimeout(() => this.refresh(), 300)
   }
 
   refresh(): void {
@@ -86,6 +97,14 @@ export class ResourcesView implements vscode.TreeDataProvider<Node>, vscode.Disp
     item.description = node.path.split('/').slice(0, -1).join('/')
     item.contextValue = 'msxResource'
     item.command = { command: 'vscode.open', title: 'Open', arguments: [uri] }
+    // Its picture, as the desktop's card shows it; a sound or a file that does not read keeps its file icon.
+    const thumbnail = this.thumbnails.get(this.projects.current!.root, node.path)
+    if (thumbnail) {
+      item.iconPath = thumbnail.icon
+      const tooltip = new vscode.MarkdownString(`**${node.path}**\n\n![${node.path}](${thumbnail.preview.toString()})`)
+      tooltip.supportHtml = false
+      item.tooltip = tooltip
+    }
     return item
   }
 

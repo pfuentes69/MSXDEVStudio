@@ -22,6 +22,7 @@ const message = z.discriminatedUnion('type', [
   z.object({ type: z.literal('openFile'), path }).strict(),
   z.object({ type: z.literal('undo') }).strict(),
   z.object({ type: z.literal('redo') }).strict(),
+  z.object({ type: z.literal('close') }).strict(),
   // `args` may be absent: postMessage drops an undefined payload (`resources:list` has none).
   z.object({ type: z.literal('invoke'), id: z.number().int().min(0), channel: z.string().min(1).max(128), args: z.unknown().optional() }).strict(),
   // A test hook's report; its shape is the webview's business, the host only stores it.
