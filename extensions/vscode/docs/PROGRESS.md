@@ -20,19 +20,21 @@ container, the repository URL, a Linux test run (all green), and rough edges
 
 | Field | Value |
 | --- | --- |
-| Last session | 3 December 2026 (session 3): the Resources view check (four fixes), the missing panels, then the MVP polish |
+| Last session | 3 December 2026 (session 3): the Resources view check (four fixes), the missing panels, the MVP polish, New MSX Project, two cancel fixes (upstream PRs #3, #4) and upstream issue #5; ended with a safe stop |
 | Branch | `main` (the fork's). `vscode-feasibility` was merged into it on 3 December ([PR #1](https://github.com/pfuentes69/MSXDEVStudio/pull/1), merge `0d9efff`) and then deleted. Upstream fix branches `fix/build-stamp-after-cancel` (PR #3) and `fix/cancel-during-export` (PR #4) are on the fork too |
 | Upstream | `GaragusoPD/MSXDEVStudio` (fork parent), added locally as remote `upstream` (read-only); its `main` = our baseline `ba08e82` |
 | Working tree | Clean |
 | Processes left running | None |
-| Tests at stop | macOS: integration 76/76, extension unit 33/33 (3 December, after the MSXhex command). Linux x86-64 (Docker, Debian 13): type check, unit 22/22 (8 macOS-only skipped), integration 75/75. Desktop: `build-service.test.ts` has the 8 macOS ENOEXEC failures of the baseline and the new test passes; root `npm run check` clean (0 errors, 2 old warnings) |
+| Tests at stop | macOS: extension unit 34/34 (after New MSX Project); integration 76/76 on the last full run (after the MSXhex command), and the resources group 7/7 after New MSX Project. The committed `evidence/raw/integration/integration-evidence.json` is from that group run, not a full one. Desktop on Linux (Docker): `npm run check` clean, the full suite 2064 passed, 5 skipped (two git tests need MSXgl's `.git`; the harness copies MSXgl without it, so set it aside or include it). Linux x86-64 (Docker, Debian 13): type check, unit 22/22 (8 macOS-only skipped), integration 75/75. Desktop: `build-service.test.ts` has the 8 macOS ENOEXEC failures of the baseline and the new test passes; root `npm run check` clean (0 errors, 2 old warnings) |
 
 ## Resume here (next session)
 
 Present these options to the owner and let them choose:
 
-1. **Follow up on upstream PRs #3 and #4** (the two cancel bugs;
-   UPSTREAM-ISSUES.md).
+1. **See what upstream said** about PRs #3 and #4 and issue #5:
+   `gh pr list -R GaragusoPD/MSXDEVStudio --state all` and
+   `gh issue view 5 -R GaragusoPD/MSXDEVStudio --comments`. Answer review
+   comments; nothing is posted without the owner's OK.
 2. **The extension upstream:** wait for Pablo's answer to
    [issue #5](https://github.com/GaragusoPD/MSXDEVStudio/issues/5) (where, and
    one PR or split), then send a clean branch made from upstream `main`: the
@@ -41,6 +43,9 @@ Present these options to the owner and let them choose:
 3. **A Windows test run.** Not possible on this Mac. The toolchain resolver
    and its unit tests cover the Windows layout (`.exe`, MSXgl's bundled
    tools); nothing has run there.
+4. **A full integration run**, to refresh the committed evidence
+   (`caffeinate -d -i npm run test:integration`, about 3 minutes; the screen
+   is taken over, and the tests reclaim focus if it is not).
 5. **Remaining rough edges** (decisions, not bugs):
    - Not in VS Code by choice: WebMSX (openMSX only), per-kind file icons in
      the Explorer (they would cost JSON features or the user's icon theme),
@@ -396,3 +401,7 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   (`build/icon.png`: its dark frame, panels and band opaque, its white letters
   see-through), here and in what goes upstream. Preparing the upstream
   proposal: an issue first (the owner's choice), then a clean branch.
+- **2026-12-03 (session 3, stop):** Safe stop at the owner's request. Clean
+  tree, everything pushed to the fork's `main`, nothing running (no test
+  window, emulator or container; the check profile `.work/mvp` is closed).
+  Open upstream: PR #3, PR #4, issue #5. "Resume here" lists the next steps.
