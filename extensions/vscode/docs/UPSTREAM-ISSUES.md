@@ -49,7 +49,7 @@ Offer as a PR with the fix (`removeBuildStamp` in `build.ts`, two lines in
 
 | Candidate | Found in | Status |
 | --- | --- | --- |
-| Cancel pressed while resources are exporting does nothing: `BuildService.kill()` returns when no child process exists yet, and the build then runs to the end. The UI shows Cancel from `build:started`, which comes before the export. | Reading `kill()` for the stamp bug, 3 December | Not yet reproduced or fixed |
+| Cancel pressed while resources are exporting does nothing: `BuildService.kill()` returns when no child process exists yet, and the build then runs to the end. The UI shows Cancel from `build:started`, which comes before the export. | Reading `kill()` for the stamp bug, 3 December | **Reproduced and fixed** (3 December): a test with a slow export (the cancelled build ran and reported success), then `kill()` holds a cancel that arrives before MSXgl is spawned and `startInner` stops after the export with "Build canceled.". Desktop build tests on Linux 50 passed, 1 skipped. To report: the owner chooses the form. |
 
 ## Checked and not reported
 

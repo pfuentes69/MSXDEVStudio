@@ -318,6 +318,44 @@ describe('BuildService.kill', () => {
     expect(needsFullRebuild(open.root, buildStamp(open.root, open.project)), 'the next build must not trust out/').toBe(true)
   })
 
+  it('stops a build cancelled while its resources export, before MSXgl starts, and the next build runs', async () => {
+    // A build.js that leaves a mark, so the test can tell whether MSXgl was started at all.
+    const msxgl = mkdtempSync(join(tmpdir(), 'fake-msxgl-'))
+    tmpDirs.push(msxgl)
+    mkdirSync(join(msxgl, 'engine/script/js'), { recursive: true })
+    writeFileSync(join(msxgl, 'engine/script/js/build.js'), `require('fs').writeFileSync('ran', '')\n`)
+    const open = fakeProject()
+    let exportDone!: () => void
+    const exporting = new Promise<void>((resolve) => (exportDone = resolve))
+    const finishedEvents: unknown[] = []
+    const test = harness(open, {
+      msxglPath: () => msxgl,
+      nodeOverride: () => process.execPath,
+      // The export is still running when Cancel is pressed.
+      exportResources: async () => {
+        await exporting
+        return []
+      },
+      emit: (channel, payload) => {
+        if (channel === 'build:finished') finishedEvents.push(payload)
+      }
+    })
+    const running = test.service.start('build')
+    await wait(50)
+    test.service.kill()
+    exportDone()
+    const finished = await running
+
+    expect(finished).toMatchObject({ ok: false, code: null, message: 'Build canceled.' })
+    expect(existsSync(join(open.root, 'ran')), 'MSXgl must not start after a cancel').toBe(false)
+    expect(finishedEvents, 'the Problems panel and the buttons hear it end').toHaveLength(1)
+    expect(test.service.running).toBe(false)
+
+    // The cancel was for that build only.
+    expect((await test.service.start('build')).ok).toBe(true)
+    expect(existsSync(join(open.root, 'ran'))).toBe(true)
+  })
+
   it('is a no-op when nothing is running', () => {
     expect(() => harness({} as OpenProject).service.kill()).not.toThrow()
   })

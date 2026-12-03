@@ -38,9 +38,8 @@ Present these options to the owner and let them choose:
 3. **A Windows test run.** Not possible on this Mac. The toolchain resolver
    and its unit tests cover the Windows layout (`.exe`, MSXgl's bundled
    tools); nothing has run there.
-4. **Cancel during the resource export does nothing** (candidate in
-   UPSTREAM-ISSUES.md): `BuildService.kill()` returns before MSXgl is
-   spawned. Reproduce, fix with a test, report upstream with the other.
+4. **Report the second cancel fix upstream** (Cancel during the resource
+   export did nothing; fixed 3 December, UPSTREAM-ISSUES.md).
 5. **Remaining rough edges** (decisions, not bugs):
    - The Activity Bar icon is the MSX logo (a trademark): clear its use before
      publishing or an upstream merge, or swap `media/activity-bar.png`.
