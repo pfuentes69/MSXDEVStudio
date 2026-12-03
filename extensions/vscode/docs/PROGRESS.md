@@ -31,15 +31,14 @@ container, the repository URL, a Linux test run (all green), and rough edges
 
 Present these options to the owner and let them choose:
 
-1. **Follow up on upstream PR #3** (the cancel bug; UPSTREAM-ISSUES.md).
+1. **Follow up on upstream PRs #3 and #4** (the two cancel bugs;
+   UPSTREAM-ISSUES.md).
 2. **An upstream PR** to `GaragusoPD/MSXDEVStudio` with the extension and the
    desktop-side improvements made for it (listed in UPSTREAM-ISSUES.md). Once
    accepted, the extension's repository URL moves to upstream.
 3. **A Windows test run.** Not possible on this Mac. The toolchain resolver
    and its unit tests cover the Windows layout (`.exe`, MSXgl's bundled
    tools); nothing has run there.
-4. **Report the second cancel fix upstream** (Cancel during the resource
-   export did nothing; fixed 3 December, UPSTREAM-ISSUES.md).
 5. **Remaining rough edges** (decisions, not bugs):
    - The Activity Bar icon is the MSX logo (a trademark): clear its use before
      publishing or an upstream merge, or swap `media/activity-bar.png`.
@@ -47,6 +46,10 @@ Present these options to the owner and let them choose:
      the Explorer (they would cost JSON features or the user's icon theme),
      and an `imgRules` editor (MSXimg does not run on macOS).
    - The desktop's per-tab undo became per-document undo (accepted in R2).
+   - Once (3 December, Linux, desktop `build-service.test.ts`) "terminates
+     the build process tree" failed in under 300 ms in a full run, and not in
+     six runs after. Probably two test files compiling in the one MSXgl
+     checkout at once; not investigated further.
    - Once (3 December) the test VS Code did not quit after all tests passed,
      and the runner waited on it until it was killed. Not seen again.
 

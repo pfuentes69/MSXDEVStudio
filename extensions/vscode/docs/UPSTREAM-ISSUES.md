@@ -13,6 +13,7 @@ Upstream `main` checked: `ba08e82` (same as this branch's baseline).
 
 | Report | What | Status |
 | --- | --- | --- |
+| [PR #4](https://github.com/GaragusoPD/MSXDEVStudio/pull/4) (3 December 2026), branch `fix/cancel-during-export` on the fork, made from upstream `main` `ba08e82` | Cancel pressed while resources export did nothing: `kill()` now holds it and the build stops before MSXgl. Independent of #3; the two branches merge without conflicts (checked). Desktop build tests on Linux 49 passed, 1 skipped, three runs in a row. | Open |
 | [PR #3](https://github.com/GaragusoPD/MSXDEVStudio/pull/3) (3 December 2026), branch `fix/build-stamp-after-cancel` on the fork, made from upstream `main` `ba08e82` | A build can fail after a cancelled build, until a Rebuild: the stamp is now removed after a cancel. The fix and test only, no extension code. Desktop build tests on Linux 49 passed, 1 skipped. | Open |
 
 ## Found, fixed here, reported (the text as drafted; the PR used the owner-approved rewrite)
@@ -49,7 +50,7 @@ Offer as a PR with the fix (`removeBuildStamp` in `build.ts`, two lines in
 
 | Candidate | Found in | Status |
 | --- | --- | --- |
-| Cancel pressed while resources are exporting does nothing: `BuildService.kill()` returns when no child process exists yet, and the build then runs to the end. The UI shows Cancel from `build:started`, which comes before the export. | Reading `kill()` for the stamp bug, 3 December | **Reproduced and fixed** (3 December): a test with a slow export (the cancelled build ran and reported success), then `kill()` holds a cancel that arrives before MSXgl is spawned and `startInner` stops after the export with "Build canceled.". Desktop build tests on Linux 50 passed, 1 skipped. To report: the owner chooses the form. |
+| (Reported as PR #4.) Cancel pressed while resources are exporting does nothing: `BuildService.kill()` returns when no child process exists yet, and the build then runs to the end. The UI shows Cancel from `build:started`, which comes before the export. | Reading `kill()` for the stamp bug, 3 December | **Reproduced and fixed** (3 December): a test with a slow export (the cancelled build ran and reported success), then `kill()` holds a cancel that arrives before MSXgl is spawned and `startInner` stops after the export with "Build canceled.". Desktop build tests on Linux 50 passed, 1 skipped. To report: the owner chooses the form. |
 
 ## Checked and not reported
 
