@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 (December 2026)
+
+- On a Mac, when a build or run is blocked only because MSXhex is missing,
+  the error now has a **Build MSXhex for this Mac** button. It builds MSXhex
+  from your MSXgl checkout and then runs the build or run again. Each VS Code
+  profile needs MSXhex built once, so a new profile always starts here; before,
+  the error only named the command to run.
+
 ## 0.1.0 — first MVP (December 2026)
 
 The first version meant for everyday use. It brings MSXDEVStudio's resource

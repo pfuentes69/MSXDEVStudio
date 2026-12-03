@@ -230,7 +230,7 @@ npm run package                               # VSIX
 
 # Clean-profile instance for the agent demo (MCP on 127.0.0.1:47813):
 D=$PWD/.work/vsix-profile; W=$PWD/.work/agent-demo
-code --user-data-dir $D/user-data --extensions-dir $D/extensions --install-extension msxdevstudio-vscode-0.1.0.vsix
+code --user-data-dir $D/user-data --extensions-dir $D/extensions --install-extension msxdevstudio-vscode-0.1.1.vsix
 MSXDEVSTUDIO_LOG=$W/extension.log "/Applications/Visual Studio Code.app/Contents/MacOS/Code" \
   --user-data-dir $D/user-data --extensions-dir $D/extensions --new-window $W/demo_msx1 &
 # Re-plant the compiler error first (the agent fixed it): add
@@ -417,3 +417,8 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   blocker shows the error as before. README says so, and that each profile
   builds it once. Type check clean, unit 34/34; integration not rerun. The
   owner checked it in the same profile: one click, through to openMSX.
+- **2026-12-03 (session 4, version 0.1.1):** Version bumped to 0.1.1 with a
+  CHANGELOG entry for the MSXhex button, so a new VSIX installs as an update
+  rather than over the same version (which needed `--force` and could leave
+  VS Code's caches stale). `package-lock.json` still said 0.0.1; now 0.1.1.
+  README: how to update.

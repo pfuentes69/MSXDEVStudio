@@ -14,8 +14,11 @@ same in both.
 Install the `.vsix`: **Extensions** view ▸ **…** ▸ **Install from VSIX…**, or
 
 ```sh
-code --install-extension msxdevstudio-vscode-0.1.0.vsix
+code --install-extension msxdevstudio-vscode-0.1.1.vsix
 ```
+
+To update, install the newer `.vsix` the same way, over the old one, then run
+**Developer: Reload Window** in each open window.
 
 ### Requirements
 
@@ -216,7 +219,7 @@ npm install
 sh scripts/build-native-tools.sh ~/path/to/MSXgl   # macOS: writes .native/bin/MSXhex
 npm run typecheck && npm test                      # unit tests (on macOS some run real builds)
 npm run test:integration                           # integration tests, in their own VS Code window
-npm run package                                    # writes msxdevstudio-vscode-0.1.0.vsix
+npm run package                                    # writes msxdevstudio-vscode-0.1.1.vsix
 sh scripts/linux/test-linux.sh ~/path/to/MSXgl     # the tests on Linux x86-64, in Docker
 ```
 
