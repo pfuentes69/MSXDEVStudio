@@ -21,7 +21,7 @@ container, the repository URL, a Linux test run (all green), and rough edges
 | Field | Value |
 | --- | --- |
 | Last session | 3 December 2026 (session 3): the Resources view check (four fixes), the missing panels, then the MVP polish |
-| Branch | `vscode-feasibility`, local only, nothing pushed. Last commit: the MVP polish |
+| Branch | `vscode-feasibility`, pushed to the fork (`origin`) on 3 December. Upstream fix branches `fix/build-stamp-after-cancel` (PR #3) and `fix/cancel-during-export` (PR #4) are on the fork too |
 | Upstream | `GaragusoPD/MSXDEVStudio` (fork parent), added locally as remote `upstream` (read-only); its `main` = our baseline `ba08e82` |
 | Working tree | Clean |
 | Processes left running | None |
