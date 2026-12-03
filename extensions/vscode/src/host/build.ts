@@ -23,6 +23,7 @@ import type { BuildFinished, BuildProblem, ConversionResult } from '../../../../
 import { BuildService } from '../../../../src/main/services/build-service'
 import { exportAll, exportResourceFile } from '../../../../src/main/services/resources'
 import { blockedOutcome, buildOutcome, type BuildOutcome } from '../core/outcome'
+import { BUILD_MSXHEX_TITLE } from '../core/toolchain'
 import type { EmulatorController } from './emulator'
 import type { ProjectService } from './project'
 import type { ToolchainService } from './toolchain'
@@ -119,7 +120,7 @@ export class BuildController implements vscode.Disposable {
     if (blocked) {
       const outcome = blockedOutcome(id, blocked)
       this.outcome = outcome
-      this.report(outcome, origin)
+      this.report(outcome, origin, this.missingOnlyMsxhex() ? () => this.buildMsxhexThenRetry(command, origin) : undefined)
       return { outcome, finished: null }
     }
     this.output.appendLine(`── Build #${id}: ${command} (${origin}) ──`)
@@ -228,14 +229,34 @@ export class BuildController implements vscode.Disposable {
     for (const [file, list] of byFile) this.diagnostics.set(vscode.Uri.file(file), list)
   }
 
-  private report(outcome: BuildOutcome, origin: BuildOrigin): void {
+  /**
+   * On a Mac, the one blocker a click can clear: everything is in place but a
+   * native MSXhex, which the extension builds from the MSXgl checkout. A new
+   * profile always starts here, because the built one lives in the
+   * extension's global storage.
+   */
+  private missingOnlyMsxhex(): boolean {
+    if (!vscode.workspace.isTrusted || !this.projects.current || this.service.running) return false
+    const toolchain = this.toolchain.resolve()
+    return toolchain.platform === 'darwin' && !!toolchain.msxgl && !!toolchain.node && !!toolchain.pins?.Compiler && !toolchain.pins?.Hex2Bin
+  }
+
+  /** Builds MSXhex, then runs the build or run that was blocked, if it now can start. */
+  private async buildMsxhexThenRetry(command: HostBuildCommand, origin: BuildOrigin): Promise<void> {
+    const built = await vscode.commands.executeCommand<{ ok: boolean } | undefined>('msxdevstudio.buildMsxhex')
+    if (built?.ok && !this.missingOnlyMsxhex() && !this.service.running) await this.run(command, origin)
+  }
+
+  private report(outcome: BuildOutcome, origin: BuildOrigin, fix?: () => Promise<void>): void {
     this.stateChanged.fire()
     this.output.appendLine(`Result #${outcome.buildId}: ${outcome.summary} [export ${outcome.stages.export}, compile ${outcome.stages.compile}, launch ${outcome.stages.launch}]`)
     if (origin === 'agent') return
     if (outcome.ok) void vscode.window.setStatusBarMessage(`$(check) MSXDEVStudio: ${outcome.summary}`, 8000)
     else if (outcome.status !== 'canceled') {
-      void vscode.window.showErrorMessage(`MSXDEVStudio: ${outcome.summary}`, 'Show Output').then((choice) => {
-        if (choice) this.output.show(true)
+      const actions = fix ? [BUILD_MSXHEX_TITLE, 'Show Output'] : ['Show Output']
+      void vscode.window.showErrorMessage(`MSXDEVStudio: ${outcome.summary}`, ...actions).then((choice) => {
+        if (choice === BUILD_MSXHEX_TITLE && fix) void fix()
+        else if (choice) this.output.show(true)
       })
     }
   }

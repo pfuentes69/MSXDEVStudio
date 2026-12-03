@@ -20,7 +20,7 @@ container, the repository URL, a Linux test run (all green), and rough edges
 
 | Field | Value |
 | --- | --- |
-| Last session | 3 December 2026 (session 3): the Resources view check (four fixes), the missing panels, the MVP polish, New MSX Project, two cancel fixes (upstream PRs #3, #4) and upstream issue #5; ended with a safe stop |
+| Last session | 3 December 2026 (session 4): a blocked build offers Build MSXhex itself, found by the owner's VSIX install in an everyday profile. Before it, session 3: the Resources view check (four fixes), the missing panels, the MVP polish, New MSX Project, two cancel fixes (upstream PRs #3, #4) and upstream issue #5 |
 | Branch | `main` (the fork's). `vscode-feasibility` was merged into it on 3 December ([PR #1](https://github.com/pfuentes69/MSXDEVStudio/pull/1), merge `0d9efff`) and then deleted. Upstream fix branches `fix/build-stamp-after-cancel` (PR #3) and `fix/cancel-during-export` (PR #4) are on the fork too |
 | Upstream | `GaragusoPD/MSXDEVStudio` (fork parent), added locally as remote `upstream` (read-only); its `main` = our baseline `ba08e82` |
 | Working tree | Clean |
@@ -405,3 +405,15 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   tree, everything pushed to the fork's `main`, nothing running (no test
   window, emulator or container; the check profile `.work/mvp` is closed).
   Open upstream: PR #3, PR #4, issue #5. "Resume here" lists the next steps.
+- **2026-12-03 (session 4, MSXhex on first Run):** The owner installed the
+  VSIX in a new window of their everyday profile, opened `demo_msx2` and
+  clicked Run: "Build blocked: the native macOS toolchain is incomplete: No
+  native MSXhex…". Not a regression: the built MSXhex lives in the
+  extension's global storage, which is per profile, and every earlier build
+  had run in a test or development profile. But the error only named a
+  command. Now, when MSXhex is the one thing missing (`missingOnlyMsxhex` in
+  `src/host/build.ts`), the error carries a **Build MSXhex for this Mac**
+  button that builds it and then reruns the blocked build or run; any other
+  blocker shows the error as before. README says so, and that each profile
+  builds it once. Type check clean, unit 34/34; integration not rerun. The
+  owner checked it in the same profile: one click, through to openMSX.

@@ -41,7 +41,8 @@ on a Mac, so builds use native ones:
 - SDCC from Homebrew: `brew install sdcc`.
 - MSXhex, built from your MSXgl checkout's own source: run **MSXDEVStudio:
   Build MSXhex for this Mac** (Check Toolchain offers it when MSXhex is
-  missing). It needs Xcode's command line tools (`xcode-select --install`)
+  missing, and so does a build it blocks, which then runs once MSXhex is
+  built). Each VS Code profile builds it once. It needs Xcode's command line tools (`xcode-select --install`)
   and puts MSXhex in the extension's own storage, where builds find it.
 
 ### Settings
