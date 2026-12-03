@@ -20,6 +20,7 @@ import { EmulatorController } from './host/emulator'
 import { mcpConfigText, McpHost } from './host/mcp'
 import { ProjectService } from './host/project'
 import { formatCheck, ToolchainService } from './host/toolchain'
+import { BUILD_MSXHEX_TITLE, buildMsxhex } from './core/toolchain'
 
 export interface ExtensionApi {
   documents: DocumentService
@@ -119,6 +120,28 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
     output.appendLine('── Toolchain check ──')
     for (const line of formatCheck(result)) output.appendLine(line)
     output.show(true)
+    // On a Mac the one tool a person cannot install from Homebrew: offer to build it.
+    if (result.toolchain.platform === 'darwin' && result.checks.some((check) => check.tool === 'MSXhex' && !check.ok)) {
+      void vscode.window.showWarningMessage('MSXDEVStudio: no native MSXhex, which every ROM build needs. Build it from your MSXgl checkout now?', BUILD_MSXHEX_TITLE).then((choice) => {
+        if (choice) void vscode.commands.executeCommand('msxdevstudio.buildMsxhex')
+      })
+    }
+    return result
+  })
+  register('msxdevstudio.buildMsxhex', async () => {
+    const msxgl = toolchain.resolve().msxgl
+    if (!msxgl) return void vscode.window.showErrorMessage('MSXDEVStudio: set msxdevstudio.msxglPath to your MSXgl checkout first.')
+    const out = toolchain.builtHex2bin()
+    const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'MSXDEVStudio: building MSXhex…' }, () => buildMsxhex(msxgl, out))
+    output.appendLine(`── ${BUILD_MSXHEX_TITLE} ──`)
+    output.appendLine(result.ok ? `Built ${out} from ${msxgl}` : `Failed: ${result.detail}`)
+    if (!result.ok) {
+      output.show(true)
+      return void vscode.window.showErrorMessage(`MSXDEVStudio: MSXhex did not build. ${result.detail.split('\n')[0]}`)
+    }
+    // msxdevstudio.hex2binPath, when set, still wins: say which one builds will use.
+    const used = toolchain.resolve().hex2bin
+    void vscode.window.showInformationMessage(used === out ? `MSXDEVStudio: MSXhex built; ROM builds will use it.` : `MSXDEVStudio: MSXhex built at ${out}, but msxdevstudio.hex2binPath names ${used}, which builds use instead.`)
     return result
   })
   register('msxdevstudio.openPrototype', async () => {

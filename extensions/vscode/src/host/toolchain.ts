@@ -29,8 +29,14 @@ export class ToolchainService {
       nodePath: config.get<string>('nodePath') ?? '',
       sdccBinDir: config.get<string>('sdccBinDir') ?? '',
       hex2binPath: config.get<string>('hex2binPath') ?? '',
-      openmsxPath: config.get<string>('openmsxPath') ?? ''
+      openmsxPath: config.get<string>('openmsxPath') ?? '',
+      builtHex2bin: this.builtHex2bin()
     }
+  }
+
+  /** Where Build MSXhex puts the native MSXhex: the extension's own storage, the same for every project. */
+  builtHex2bin(): string {
+    return join(this.storage.fsPath, 'native', 'MSXhex')
   }
 
   resolve(): ResolvedToolchain {

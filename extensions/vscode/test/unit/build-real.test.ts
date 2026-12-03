@@ -91,7 +91,7 @@ describe.runIf(hasNativeToolchain)('native macOS builds of demo_msx1', () => {
 
   it('cancel stops the whole process tree, and the next build succeeds (FR-07)', async () => {
     const root = demoCopy('build-cancel')
-    const { service, build } = harness(root)
+    const { service, build, output } = harness(root)
     const running = build('rebuild')
     await new Promise((resolve) => setTimeout(resolve, 1500))
     service.kill()
@@ -107,6 +107,8 @@ describe.runIf(hasNativeToolchain)('native macOS builds of demo_msx1', () => {
       }
     })()
     expect(leftovers).toBe('')
-    expect((await build('build')).ok).toBe(true)
+    const cancelled = output.length
+    const next = await build('build')
+    expect(next.ok, `${next.message}\n${output.slice(cancelled).slice(-40).join('\n')}`).toBe(true)
   })
 })

@@ -1,11 +1,21 @@
 {
   "name": "msxdevstudio-vscode",
-  "displayName": "MSXDEVStudio for VS Code (feasibility prototype)",
-  "description": "Personal-use feasibility prototype: MSXDEVStudio tileset/map editing, native MSXgl builds, openMSX and MCP tools inside VS Code.",
-  "version": "0.0.1",
+  "displayName": "MSXDEVStudio for VS Code",
+  "description": "MSX game development with MSXgl in VS Code: the MSXDEVStudio resource editors (tiles, maps, sprites, screens, music\u2026), native builds, openMSX, and MCP tools for AI agents.",
+  "version": "0.1.0",
   "publisher": "msxdevstudio-local",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
+  "icon": "media/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/pfuentes69/MSXDEVStudio.git",
+    "directory": "extensions/vscode"
+  },
+  "homepage": "https://github.com/pfuentes69/MSXDEVStudio/tree/main/extensions/vscode#readme",
+  "bugs": {
+    "url": "https://github.com/pfuentes69/MSXDEVStudio/issues"
+  },
   "engines": {
     "vscode": "^1.146.0"
   },
@@ -147,6 +157,11 @@
       {
         "command": "msxdevstudio.checkToolchain",
         "title": "Check Toolchain",
+        "category": "MSXDEVStudio"
+      },
+      {
+        "command": "msxdevstudio.buildMsxhex",
+        "title": "Build MSXhex for this Mac",
         "category": "MSXDEVStudio"
       },
       {
@@ -328,7 +343,7 @@
       }
     },
     "views": {
-      "explorer": [
+      "msxdevstudio": [
         {
           "id": "msxdevstudio.resources",
           "name": "MSX Resources"
@@ -437,9 +452,32 @@
         {
           "command": "msxdevstudio.revealArtifact",
           "when": "false"
+        },
+        {
+          "command": "msxdevstudio.buildMsxhex",
+          "when": "isMac"
         }
       ]
-    }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "msxdevstudio",
+          "title": "MSX",
+          "icon": "media/activity-bar.png"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "msxdevstudio.resources",
+        "contents": "No MSX project here: open a folder that holds an MSXgl project (a .msxproj file)."
+      },
+      {
+        "view": "msxdevstudio.build",
+        "contents": "No MSX project here: open a folder that holds an MSXgl project (a .msxproj file)."
+      }
+    ]
   },
   "scripts": {
     "build": "npm run build:vue && node esbuild.mjs",
@@ -448,7 +486,7 @@
     "test": "node ../../node_modules/vitest/vitest.mjs run",
     "test:integration": "npm run build:vue && node esbuild.mjs --tests && node dist-test/run-integration.js",
     "build:tests": "node esbuild.mjs --tests",
-    "package": "npm run build && vsce package --no-dependencies --allow-missing-repository --skip-license --no-rewrite-relative-links -o msxdevstudio-vscode-0.0.1.vsix",
+    "package": "npm run build && vsce package --no-dependencies --skip-license --no-rewrite-relative-links",
     "native-tools": "sh scripts/build-native-tools.sh",
     "build:vue": "node ../../node_modules/vite/bin/vite.js build -c vite.webview.config.mts"
   },

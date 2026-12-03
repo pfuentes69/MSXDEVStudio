@@ -20,6 +20,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import type { MapDoc } from '../../../../src/shared/msx/map'
 import type { TilesDoc } from '../../../../src/shared/msx/tile'
 import { revisionOf } from '../../src/core/documents'
+import { defaultProbe, resolveToolchain } from '../../src/core/toolchain'
 import type { ExtensionApi } from '../../src/extension'
 import { MAP_VUE_VIEW_TYPE, POSES_VUE_VIEW_TYPE, SPRITES_VUE_VIEW_TYPE, TILES_VUE_VIEW_TYPE, VUE_VIEW_TYPES } from '../../src/host/vue-editors'
 import type { VueEditorState } from '../../src/core/vue-protocol'
@@ -32,7 +33,7 @@ import { createSwSpritesDoc } from '../../../../src/shared/msx/swsprite'
 import { createMetaTileDoc } from '../../../../src/shared/msx/meta-tile'
 import { normalizeMap } from '../../../../src/shared/msx/map'
 import { copyFileSync } from 'node:fs'
-import { existsSync, unlinkSync } from 'node:fs'
+import { existsSync, rmSync, unlinkSync } from 'node:fs'
 
 const WS = process.env.MSXDEVSTUDIO_TEST_WORKSPACE ?? ''
 const EVIDENCE = join(process.env.MSXDEVSTUDIO_EVIDENCE ?? join(WS, '..', 'evidence'), 'integration')
@@ -66,7 +67,33 @@ const doc = (uri: vscode.Uri): vscode.TextDocument => {
 }
 const disk = (uri: vscode.Uri): string => readFileSync(uri.fsPath, 'utf-8')
 
+/**
+ * VS Code sends `undo` to a custom editor only while its webview has focus,
+ * and no webview has focus while the window has none: another app in front, a
+ * person using the machine. Then `undo` does nothing at all, and every undo
+ * test after it failed (3 December: 15 of them in one run). The suite takes
+ * the focus back with VS Code's own Focus Window, which forces it, before
+ * anything that needs it.
+ */
+let focusReclaims = 0
+async function windowFocused(): Promise<void> {
+  if (vscode.window.state.focused) return
+  // Recorded, so a run shows whether it had to (the evidence of a run on a machine in use).
+  record('focusReclaims', ++focusReclaims)
+  await vscode.commands.executeCommand('workbench.action.focusWindow')
+  await until(() => vscode.window.state.focused, 'the test window to take the focus back', 10000)
+  // The webview that had focus gets it back a moment after the window does.
+  await new Promise((resolve) => setTimeout(resolve, 300))
+}
+
+/** VS Code's Undo or Redo, with the window focused, as a person's Cmd+Z would be. */
+async function undoRedo(command: 'undo' | 'redo'): Promise<void> {
+  await windowFocused()
+  await vscode.commands.executeCommand(command)
+}
+
 async function focus(uri: vscode.Uri, viewType: string, column = vscode.ViewColumn.Two): Promise<void> {
+  await windowFocused()
   await vscode.commands.executeCommand('vscode.openWith', uri, viewType, { viewColumn: column, preserveFocus: false })
   // `undo` acts on the *active* editor: wait until VS Code says it is this one.
   await until(() => {
@@ -111,6 +138,20 @@ export function defineTests(): void {
       const result = await api.toolchain.check()
       record('C.toolchain', result)
       for (const check of result.checks) assert.ok(check.ok, `${check.tool}: ${check.detail}`)
+    })
+
+    it('Build MSXhex for this Mac compiles one into the extension\'s storage, where the toolchain finds it', async function () {
+      if (process.platform !== 'darwin') return this.skip()
+      this.timeout(120000)
+      const out = api.toolchain.builtHex2bin()
+      rmSync(out, { force: true })
+      const result = await vscode.commands.executeCommand<{ ok: boolean; detail: string }>('msxdevstudio.buildMsxhex')
+      assert.ok(result?.ok, result?.detail)
+      assert.ok(existsSync(out), out)
+      // The workspace names its own MSXhex (run.ts), which still wins; without it, this one is used.
+      const { hex2bin } = resolveToolchain({ ...api.toolchain.settings(), hex2binPath: '' }, defaultProbe(process.execPath))
+      assert.equal(hex2bin, out)
+      record('C.buildMsxhex', { out })
     })
 
     it('a human build saves unsaved project files first and produces a ROM', async () => {
@@ -170,16 +211,20 @@ export function defineTests(): void {
       const broken = JSON.parse(saved)
       broken.animations[0].path = 'res/missing.anim-tiles.json'
       writeFileSync(TILES.fsPath, `${JSON.stringify(broken, null, 2)}\n`)
-      await until(() => doc(TILES).getText() === disk(TILES), 'reload')
-      const { outcome, finished } = await api.builds.run('build', 'human')
-      assert.equal(outcome.ok, false)
-      assert.equal(outcome.stages.export, 'failed')
-      assert.equal(outcome.stages.compile, 'ok', 'MSXgl compiled the stale header')
-      const diagnostics = vscode.languages.getDiagnostics(TILES)
-      assert.ok(diagnostics.some((d) => d.severity === vscode.DiagnosticSeverity.Error && /missing/.test(d.message)))
-      writeFileSync(TILES.fsPath, saved)
-      await until(() => doc(TILES).getText() === saved, 'reload')
-      record('C.exportFailure', { outcome, problems: finished?.problems })
+      try {
+        await until(() => doc(TILES).getText() === disk(TILES), 'reload')
+        const { outcome, finished } = await api.builds.run('build', 'human')
+        assert.equal(outcome.ok, false)
+        assert.equal(outcome.stages.export, 'failed')
+        assert.equal(outcome.stages.compile, 'ok', 'MSXgl compiled the stale header')
+        const diagnostics = vscode.languages.getDiagnostics(TILES)
+        assert.ok(diagnostics.some((d) => d.severity === vscode.DiagnosticSeverity.Error && /missing/.test(d.message)))
+        record('C.exportFailure', { outcome, problems: finished?.problems })
+      } finally {
+        // Whatever failed above, later groups paint and export this tileset.
+        writeFileSync(TILES.fsPath, saved)
+        await until(() => doc(TILES).getText() === saved, 'reload')
+      }
     })
 
     it('a compiler error is a diagnostic at its line, and opening it lands there', async () => {
@@ -391,11 +436,11 @@ export function defineTests(): void {
     it("VS Code's undo and redo drive the editor, which reloads through its outside-change path", async () => {
       const edited = doc(SPRITES).getText()
       await focus(SPRITES, SPRITES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
-      await vscode.commands.executeCommand('undo')
+      await undoRedo('undo')
       await until(() => doc(SPRITES).getText() === original, 'undo to restore the file text')
       assert.equal(doc(SPRITES).isDirty, false)
       const undone = await stateWhere((state) => state.text === first.text, 'the editor to show the undone document')
-      await vscode.commands.executeCommand('redo')
+      await undoRedo('redo')
       await until(() => doc(SPRITES).getText() === edited, 'redo')
       const redone = await stateWhere((state) => state.text === edited, 'the editor to show the redone document')
       record('R1.undoRedo', { undone: undone.text === first.text, redone: redone.text === edited })
@@ -430,11 +475,13 @@ export function defineTests(): void {
       const loaded = await stateWhere((state) => sprites(state.text).sprites[0].name === sprites(clean).sprites[0].name, 'the editor to show the restored file')
       const painted = await vue().nextState(SPRITES, { type: 'test', op: 'paint', ...blankPixel(sprites(loaded.text)) })
       await until(() => doc(SPRITES).getText() === painted.text, 'the stroke to reach the TextDocument')
+      await windowFocused()
       await vue().nextState(SPRITES, { type: 'test', op: 'undoButton' })
       // An undo, not a forward edit: the text is the saved text again, and the tab is clean.
       await until(() => doc(SPRITES).getText() === clean, 'the Undo button to undo the stroke')
       assert.equal(doc(SPRITES).isDirty, false, 'undoing to the saved text leaves nothing unsaved')
       await stateWhere((state) => state.text === loaded.text, 'the editor to show the undone document')
+      await windowFocused()
       await vue().nextState(SPRITES, { type: 'test', op: 'redoButton' })
       await until(() => doc(SPRITES).getText() === painted.text, 'the Redo button to redo it')
       await stateWhere((state) => state.text === painted.text, 'the editor to show the redone document')
@@ -499,6 +546,7 @@ export function defineTests(): void {
 
     it("the editor's Ctrl+Z handler does not undo a second time beside VS Code's keybinding", async () => {
       const before = doc(SPRITES).getText()
+      await windowFocused()
       await vue().nextState(SPRITES, { type: 'test', op: 'ctrlZ' })
       // Give a stray undo time to arrive.
       await new Promise((resolve) => setTimeout(resolve, 500))
@@ -551,7 +599,7 @@ export function defineTests(): void {
         await vue().nextState(SPRITES, { type: 'test', op: 'paintAndWrite', ...blankPixel(sprites(state.text)), path: 'res/intro.map.json', text: `${otherBefore}\n` })
         await until(() => doc(SPRITES).getText() !== spritesBefore && other().getText() === `${otherBefore}\n`, 'both files to change')
         await focus(SPRITES, SPRITES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
-        await vscode.commands.executeCommand('undo')
+        await undoRedo('undo')
         await until(() => doc(SPRITES).getText() === spritesBefore && other().getText() === otherBefore, 'one undo to revert both files')
         record('R2.twoFiles', { oneUndoRevertedBoth: true })
       })
@@ -642,16 +690,17 @@ export function defineTests(): void {
     it("VS Code's undo and redo drive the editor", async () => {
       const edited = doc(TILES).getText()
       await focus(TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
-      await vscode.commands.executeCommand('undo')
+      await undoRedo('undo')
       await until(() => doc(TILES).getText() === opened, 'undo')
       // The editor's text is the parsed file, defaults filled in, so it is compared with what it first showed.
       await stateWhere((state) => state.text === first.text, 'the editor to show the undone tileset')
-      await vscode.commands.executeCommand('redo')
+      await undoRedo('redo')
       await until(() => doc(TILES).getText() === edited, 'redo')
       await stateWhere((state) => state.text === edited, 'the editor to show the redone tileset')
     })
 
     it("the editor's own Undo button is VS Code's undo", async () => {
+      await windowFocused()
       await vue().nextState(TILES, { type: 'test', op: 'undoButton' })
       await until(() => doc(TILES).getText() === opened, 'the Undo button to undo the stroke')
       // The editor reloads 80 ms after an outside change; the next test paints on what it shows.
@@ -829,7 +878,7 @@ export function defineTests(): void {
       assert.equal(mapCells(MAP)[0], count, 'the cell points at the new tile')
       await settleOn(TILES, (state) => state.tiles === count + 1, 'the tileset tab to show the new tile')
       await focus(MAP, MAP_VUE_VIEW_TYPE, vscode.ViewColumn.Two)
-      await vscode.commands.executeCommand('undo')
+      await undoRedo('undo')
       await until(() => doc(TILES).getText() === tilesBefore && doc(MAP).getText() === mapBefore, 'one undo to revert both files')
       await settleOn(TILES, (state) => state.tiles === count, 'the tileset tab to follow the undo')
       record('R2s3.fork', { newTile: count, oneUndo: true })
@@ -847,7 +896,7 @@ export function defineTests(): void {
       const edited = doc(TILES).getText()
       await settleOn(TILES, (state) => state.text === edited, 'the tileset tab to show the edited tile')
       await focus(MAP, MAP_VUE_VIEW_TYPE, vscode.ViewColumn.Two)
-      await vscode.commands.executeCommand('undo')
+      await undoRedo('undo')
       await until(() => doc(TILES).getText() === tilesBefore, 'undo from the map tab')
       await restoreAll()
     })
@@ -860,7 +909,7 @@ export function defineTests(): void {
       await vue().nextState(MAP, { type: 'test', op: 'setCell', x: 5, y: 0, tile: 3 })
       await until(() => mapCells(MAP)[5] === 3, 'the map-only edit')
       await focus(TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
-      await vscode.commands.executeCommand('undo')
+      await undoRedo('undo')
       await until(() => json<TilesDoc>(TILES).count === count, "the tileset's half to be undone")
       assert.equal(mapCells(MAP)[0], count, 'the map still points at the forked tile')
       const reported = await settleOn(MAP, (state) => (state.dangling ?? 0) > 0, 'the map tab to report the missing tile')
@@ -884,7 +933,7 @@ export function defineTests(): void {
       assert.equal(json<{ tilesetReorderSeen: number }>(MAP).tilesetReorderSeen, log.at(-1)!.at, 'the map is stamped with the reorder it has seen')
       await settleOn(MAP, (state) => state.text === doc(MAP).getText(), 'the map tab to show the renumbered map')
       await focus(TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
-      await vscode.commands.executeCommand('undo')
+      await undoRedo('undo')
       await until(() => [TILES, MAP, BACKGROUND].every((uri) => doc(uri).getText() === before.get(uri.toString())), 'one undo to revert the tileset and both maps')
       record('R2s3.reorder', { levelCellsMoved: level35, backgroundCellsMoved: background36, oneUndo: true })
       await restoreAll()
@@ -1048,7 +1097,7 @@ export function defineTests(): void {
       assert.equal(map.dangling, 0, 'every cell still names a tile the tileset has (the map was renumbered with it)')
       const removedText = { tiles: doc(TILES).getText(), map: doc(MAP).getText() }
       await focus(TILES, TILES_VUE_VIEW_TYPE, vscode.ViewColumn.One)
-      await vscode.commands.executeCommand('undo')
+      await undoRedo('undo')
       try {
         await until(() => doc(TILES).getText() === before.tiles && doc(MAP).getText() === before.map, 'one undo to bring the meta back to both', 10000)
       } catch (error) {
@@ -1078,7 +1127,7 @@ export function defineTests(): void {
       counting.dispose()
       assert.equal(tilesetChanges, 1, 'one tileset edit for one stroke, however many tabs hold the tileset')
       await focus(META, POSES_VUE_VIEW_TYPE, vscode.ViewColumn.Three)
-      await vscode.commands.executeCommand('undo')
+      await undoRedo('undo')
       await until(() => doc(META).getText() === metaBefore && doc(TILES).getText() === tilesBefore, 'one undo to revert the pose and the tileset it refreshed')
       record('R2s4.poses', { kind: first.poseKind, tilesetEdits: tilesetChanges, oneUndo: true })
     })
@@ -1272,11 +1321,12 @@ export function defineTests(): void {
         await until(() => doc(uri).getText() === edited.text && doc(uri).isDirty, 'the edit to reach the TextDocument')
         assert.equal(disk(uri), onDisk, 'nothing written to disk')
         await focus(uri, viewType, vscode.ViewColumn.One)
-        await vscode.commands.executeCommand('undo')
+        await undoRedo('undo')
         await until(() => doc(uri).getText() === opened, "VS Code's undo")
         await settleOn(uri, (state) => state.text === loaded.text, 'the editor to show the undone document')
         await vue().nextState(uri, { type: 'test', op: 'toggleExport' })
         await until(() => doc(uri).getText() !== opened, 'a second edit')
+        await windowFocused()
         await vue().nextState(uri, { type: 'test', op: 'undoButton' })
         await until(() => doc(uri).getText() === opened, "the editor's Undo button")
         record(`R2s6.${editor.entry}`, { loaded: true, unsupported: loaded.unsupported })
@@ -1323,7 +1373,7 @@ export function defineTests(): void {
       await focus(map, MAP_VUE_VIEW_TYPE, vscode.ViewColumn.Two)
       const undoing = Date.now()
       const forked = doc(map).getText()
-      await vscode.commands.executeCommand('undo')
+      await undoRedo('undo')
       await until(() => doc(map).getText() !== forked, `${label}: undo`, 60000)
       const undoMs = Date.now() - undoing
       results[label] = { mapBytes: before.length, tilesetBytes: doc(TILES).getText().length, openMs, strokeMs: strokes, strokeMedianMs: median(strokes), undoMs }

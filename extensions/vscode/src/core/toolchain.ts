@@ -25,6 +25,8 @@ export interface ToolSettings {
   sdccBinDir: string
   hex2binPath: string
   openmsxPath: string
+  /** Where Build MSXhex puts the native MSXhex (the extension's own storage); used on a Mac when hex2binPath is empty. */
+  builtHex2bin?: string
 }
 
 export interface Probe {
@@ -120,34 +122,48 @@ export function resolveToolchain(settings: ToolSettings, probe: Probe): Resolved
   if (!node && msxgl && !mac) node = firstExisting(probe, [join(msxgl, 'tools', 'build', 'Node', probe.platform === 'win32' ? 'node.exe' : 'node')])
   if (!node) notes.push('No Node.js found: install it (brew install node) or set msxdevstudio.nodePath.')
 
-  // SDCC: the setting; on a Mac, PATH (MSXgl's bundled one is Linux/Windows only).
+  // Elsewhere MSXgl compiles with the tools it ships. They are what Check
+  // Toolchain runs then, and nothing is pinned: MSXgl finds them on its own.
+  const exe = probe.platform === 'win32' ? '.exe' : ''
+  const bundled = (...path: string[]): string | null => {
+    if (mac || !msxgl) return null
+    const file = join(msxgl, 'tools', ...path)
+    return probe.exists(`${file}${exe}`) ? file : null
+  }
+
+  // SDCC: the setting; on a Mac, PATH (MSXgl's bundled one is Linux/Windows only); elsewhere MSXgl's own.
   let sdccBin: string | null = settings.sdccBinDir || null
   if (!sdccBin && mac) {
     const sdcc = onPath(probe, 'sdcc')
     sdccBin = sdcc ? dirname(sdcc) : null
     if (!sdccBin) notes.push('No native SDCC found: brew install sdcc, or set msxdevstudio.sdccBinDir.')
   }
+  const sdccBundled = !sdccBin && bundled('sdcc', 'bin', 'sdcc') !== null
+  if (sdccBundled) sdccBin = join(msxgl!, 'tools', 'sdcc', 'bin')
   const sdccPath = sdccBin ? sdccPathFor(probe, sdccBin) : null
   if (sdccBin && !sdccPath) notes.push(`No SDCC library folder (lib/z80) found near ${sdccBin}.`)
 
-  // MSXhex: the setting; on a Mac there is no native default.
-  const hex2bin = settings.hex2binPath || null
+  // MSXhex: the setting; on a Mac there is no native default; elsewhere MSXgl's own.
+  const hex2binBundled = !settings.hex2binPath ? bundled('MSXtk', 'bin', 'MSXhex') : null
+  // On a Mac: the one Build MSXhex made, else one on PATH.
+  const hex2binNative = !settings.hex2binPath && mac ? (settings.builtHex2bin && probe.exists(settings.builtHex2bin) ? settings.builtHex2bin : onPath(probe, 'MSXhex')) : null
+  const hex2bin = settings.hex2binPath || hex2binNative || (hex2binBundled ? `${hex2binBundled}${exe}` : null)
   if (!hex2bin && mac) {
-    notes.push('No native MSXhex: build it with extensions/vscode/scripts/build-native-tools.sh and set msxdevstudio.hex2binPath.')
+    notes.push(`No native MSXhex: run "MSXDEVStudio: ${BUILD_MSXHEX_TITLE}" (needs Xcode's command line tools), or set msxdevstudio.hex2binPath.`)
   }
 
   const openmsx = settings.openmsxPath || onPath(probe, 'openmsx') || (mac ? firstExisting(probe, MAC_OPENMSX_APPS) : null)
   if (!openmsx) notes.push('openMSX not found: install it or set msxdevstudio.openmsxPath.')
 
   const pins: Record<string, string> = {}
-  if (sdccBin && sdccPath) {
+  if (sdccBin && sdccPath && !sdccBundled) {
     pins.SDCCPath = sdccPath
     pins.Compiler = join(sdccBin, 'sdcc')
     pins.Assembler = join(sdccBin, 'sdasz80')
     pins.Linker = join(sdccBin, 'sdcc')
     pins.MakeLib = join(sdccBin, 'sdar')
   }
-  if (hex2bin) pins.Hex2Bin = hex2bin
+  if (hex2bin && !hex2binBundled) pins.Hex2Bin = hex2bin
 
   return {
     platform: probe.platform,
@@ -161,6 +177,30 @@ export function resolveToolchain(settings: ToolSettings, probe: Probe): Resolved
     pins: Object.keys(pins).length ? pins : null,
     notes
   }
+}
+
+// ── A native MSXhex ────────────────────────────────────────────────────────
+
+/** The command that builds it, as the Command Palette names it. */
+export const BUILD_MSXHEX_TITLE = 'Build MSXhex for this Mac'
+
+/**
+ * Compiles MSXhex from the MSXgl checkout's own source (MSXtk), as
+ * `scripts/build-native-tools.sh` does, into `out`. MSXgl ships it for Linux
+ * and Windows only, and every ROM build packages through it. Needs a C++
+ * compiler: on a Mac, Xcode's command line tools (`xcode-select --install`).
+ */
+export function buildMsxhex(msxgl: string, out: string): Promise<{ ok: boolean; detail: string }> {
+  const src = join(msxgl, 'tools', 'MSXtk', 'src')
+  if (!existsSync(join(src, 'MSXhex.cpp'))) return Promise.resolve({ ok: false, detail: `${join(src, 'MSXhex.cpp')} is not there: is ${msxgl} an MSXgl checkout?` })
+  mkdirSync(dirname(out), { recursive: true })
+  return new Promise((resolve) => {
+    execFile('c++', ['-std=c++17', '-O2', '-I', src, '-o', out, join(src, 'MSXhex.cpp')], { timeout: 120000, encoding: 'utf-8' }, (error, stdout, stderr) => {
+      if (!error) return resolve({ ok: true, detail: out })
+      const missing = (error as NodeJS.ErrnoException).code === 'ENOENT'
+      resolve({ ok: false, detail: missing ? 'No C++ compiler (c++) found: install Xcode\'s command line tools with `xcode-select --install`.' : `${stderr || stdout || error.message}`.trim() })
+    })
+  })
 }
 
 // ── Overlay ────────────────────────────────────────────────────────────────
@@ -257,7 +297,8 @@ async function check(
 
 /** Executes every tool the prototype relies on and reports what it printed. */
 export async function validateToolchain(toolchain: ResolvedToolchain): Promise<ToolCheck[]> {
-  const bin = (name: string): string | null => (toolchain.sdccBin ? join(toolchain.sdccBin, name) : null)
+  const exe = toolchain.platform === 'win32' ? '.exe' : ''
+  const bin = (name: string): string | null => (toolchain.sdccBin ? join(toolchain.sdccBin, `${name}${exe}`) : null)
   const checks = await Promise.all([
     check('Node.js', toolchain.node, ['--version'], /^(v\d+\.\d+\.\d+)/m, 'every build (runs MSXgl build.js)'),
     check('SDCC', bin('sdcc'), ['--version'], /(SDCC[^\n]*\d+\.\d+\.\d+[^\n]*)/, 'compile and link'),

@@ -10,47 +10,48 @@ session.
 Code), checked by the owner by eye. The MVP items R2 left are done (D12,
 minimal edits, the MSX Resources view), and so are the panels it still
 lacked (thumbnails, Import image/sheet, the MSX Build view), all checked by
-the owner by eye (3 December).** Reports:
+the owner by eye (3 December). MVP polish done (3 December): version 0.1.0,
+release notes, the README as a user guide, icons and an MSX Activity Bar
+container, the repository URL, a Linux test run (all green), and rough edges
+1 and 2 fixed.** Reports:
 [M1-EVIDENCE.md](M1-EVIDENCE.md), [R1-VUE-SPIKE.md](R1-VUE-SPIKE.md),
 [R2-CROSS-FILE-DESIGN.md](R2-CROSS-FILE-DESIGN.md),
 [UPSTREAM-ISSUES.md](UPSTREAM-ISSUES.md).
 
 | Field | Value |
 | --- | --- |
-| Last session | 3 December 2026 (session 3): the owner's check of the Resources view (four fixes), then the missing panels |
-| Branch | `vscode-feasibility`, local only, nothing pushed. Last commit: the missing panels (thumbnails, import panels, MSX Build view) |
+| Last session | 3 December 2026 (session 3): the Resources view check (four fixes), the missing panels, then the MVP polish |
+| Branch | `vscode-feasibility`, local only, nothing pushed. Last commit: the MVP polish |
 | Upstream | `GaragusoPD/MSXDEVStudio` (fork parent), added locally as remote `upstream` (read-only); its `main` = our baseline `ba08e82` |
 | Working tree | Clean |
 | Processes left running | None |
-| Tests at stop | Integration 75/75 on two of three full runs (`caffeinate -d -i`); the third failed only the 15 focus-routed undo tests (rough edge below). Extension unit 25/26: the failure is the flaky `build-real` cancel test (rough edge below). No desktop code changed in session 3; at session 2's stop: shared+renderer 1592/1592, main the 60 macOS ENOEXEC failures of the baseline, root `npm run check` clean |
+| Tests at stop | macOS: integration 76/76, extension unit 33/33 (3 December, after the MSXhex command). Linux x86-64 (Docker, Debian 13): type check, unit 22/22 (8 macOS-only skipped), integration 75/75. Desktop: `build-service.test.ts` has the 8 macOS ENOEXEC failures of the baseline and the new test passes; root `npm run check` clean (0 errors, 2 old warnings) |
 
 ## Resume here (next session)
 
 Present these options to the owner and let them choose:
 
-1. **An upstream PR** to `GaragusoPD/MSXDEVStudio` with the desktop-side
-   improvements made for the extension (listed in UPSTREAM-ISSUES.md). They
-   change no desktop behaviour and the desktop's tests cover them. Improvements,
-   not bug fixes, so only if the owner wants it.
-2. **Packaging and polish for the MVP.** Release notes, the README as a user
-   guide, real icons for the editors, a `homepage`/repository URL in
-   `package.json`, and a Windows/Linux test run (only macOS is tested).
-3. **Known rough edges to decide on.**
-   - VS Code's undo command is routed by focus, which makes the test suite
-     need the display awake and the machine left alone: on 3 December one
-     full run lost focus and failed all 15 undo tests, the runs either side
-     passed 75/75.
-   - `build-real.test.ts` "cancel stops the whole process tree, and the next
-     build succeeds" is flaky (2 of 3 on a rerun, 3 December): the build
-     after a mid-compile cancel sometimes fails. It uses only the desktop's
-     `BuildService`; nothing it imports changed that day.
-   - Not in VS Code by choice: WebMSX (openMSX only), and an `imgRules`
-     editor (MSXimg does not run on macOS; rules are edited in the
-     `.msxproj` text).
-   - Once (3 December, second of two full runs) the test VS Code did not quit
-     after all tests passed, and the runner waited on it until it was killed.
-     The first run that day quit normally.
+1. **Report the cancel bug upstream** (UPSTREAM-ISSUES.md has the draft: an
+   issue, or a PR with the fix and its test). The owner reviews the text
+   first.
+2. **An upstream PR** to `GaragusoPD/MSXDEVStudio` with the extension and the
+   desktop-side improvements made for it (listed in UPSTREAM-ISSUES.md). Once
+   accepted, the extension's repository URL moves to upstream.
+3. **A Windows test run.** Not possible on this Mac. The toolchain resolver
+   and its unit tests cover the Windows layout (`.exe`, MSXgl's bundled
+   tools); nothing has run there.
+4. **Cancel during the resource export does nothing** (candidate in
+   UPSTREAM-ISSUES.md): `BuildService.kill()` returns before MSXgl is
+   spawned. Reproduce, fix with a test, report upstream with the other.
+5. **Remaining rough edges** (decisions, not bugs):
+   - The Activity Bar icon is the MSX logo (a trademark): clear its use before
+     publishing or an upstream merge, or swap `media/activity-bar.png`.
+   - Not in VS Code by choice: WebMSX (openMSX only), per-kind file icons in
+     the Explorer (they would cost JSON features or the user's icon theme),
+     and an `imgRules` editor (MSXimg does not run on macOS).
    - The desktop's per-tab undo became per-document undo (accepted in R2).
+   - Once (3 December) the test VS Code did not quit after all tests passed,
+     and the runner waited on it until it was killed. Not seen again.
 
 ## M1 acceptance checklist
 
@@ -218,12 +219,13 @@ cd extensions/vscode
 npm install                                   # if node_modules is missing
 sh scripts/build-native-tools.sh ~/Development/MSX/MSXgl   # if .native/bin/MSXhex is missing
 npm run typecheck && npm test                 # unit tests, including real native builds
-caffeinate -d -i npm run test:integration    # EDH tests (opens a VS Code window; keep the display awake and leave the machine alone)
+caffeinate -d -i npm run test:integration    # EDH tests (opens a VS Code window; keep the display awake)
+sh scripts/linux/test-linux.sh ~/Development/MSX/MSXgl    # the same on Linux x86-64 in Docker (results in .work/linux-results)
 npm run package                               # VSIX
 
 # Clean-profile instance for the agent demo (MCP on 127.0.0.1:47813):
 D=$PWD/.work/vsix-profile; W=$PWD/.work/agent-demo
-code --user-data-dir $D/user-data --extensions-dir $D/extensions --install-extension msxdevstudio-vscode-0.0.1.vsix
+code --user-data-dir $D/user-data --extensions-dir $D/extensions --install-extension msxdevstudio-vscode-0.1.0.vsix
 MSXDEVSTUDIO_LOG=$W/extension.log "/Applications/Visual Studio Code.app/Contents/MacOS/Code" \
   --user-data-dir $D/user-data --extensions-dir $D/extensions --new-window $W/demo_msx1 &
 # Re-plant the compiler error first (the agent fixed it): add
@@ -349,3 +351,33 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   its own was never noticed (status bar and view). Integration 75/75 on two
   of three runs, extension unit 25/26 (both rough edges above). The owner
   checked everything by eye: all OK.
+- **2026-12-03 (session 3, MVP polish):** Rough edge 1: the tests take the
+  window's focus back (VS Code's Focus Window) before every undo, redo and
+  editor focus; with another app stealing focus every 5 s the suite passed
+  75/75, reclaiming 14 times. Rough edge 2 was a real desktop bug: a
+  cancelled build left the incremental-build stamp vouching for a half-written
+  `.rel`, so the next build could fail to link; the stamp is now removed after
+  a cancel (`build-service.ts`), with a deterministic test (fake MSXgl), and
+  drafted for upstream. MVP: version 0.1.0 and its name, CHANGELOG.md, the
+  README as a user guide, the extension icon (the desktop's), an MSX Activity
+  Bar container for both views with welcome text, the fork's repository URL
+  (upstream's once the PR is accepted). Per-kind file icons dropped by the
+  owner's choice. Linux: a Docker harness (`scripts/linux/`) running the
+  typecheck, unit and integration tests on Debian 13 x86-64 with MSXgl's own
+  tools; it found that Check Toolchain never looked for MSXgl's bundled SDCC
+  and MSXhex off macOS (fixed, unit-tested for Linux and Windows layouts),
+  that MSXgl's MSXhex needs glibc 2.38 (Debian 12 fails; documented), and a
+  test that failed on a fresh clone (`.work/` missing). Then all green, with
+  a ROM built and booted in openMSX under xvfb.
+- **2026-12-03 (session 3, the owner's check of the MVP):** The Activity Bar
+  icon is now the MSX logo the owner supplied, turned into a 48 × 48
+  transparency mask (`media/activity-bar.png`). It is MSX Licensing
+  Corporation's trademark: fine for the owner's own use, to be cleared before
+  publishing or merging upstream. A fresh profile showed that a Mac user had
+  no way to get MSXhex short of the repository's script, so **Build MSXhex for
+  this Mac** compiles it from the MSXgl checkout into the extension's storage,
+  where the toolchain finds and pins it (Check Toolchain offers it); unit
+  tests (a real compile) and an integration test of the command. The owner
+  ran it in the fresh profile: MSXhex 1.0.0, OK. VS Code keeps a same-version
+  extension's icon cached: clearing the profile's `CachedProfilesData` and
+  `Cache` showed the new one.

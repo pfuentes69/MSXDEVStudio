@@ -13,6 +13,42 @@ Upstream `main` checked: `ba08e82` (same as this branch's baseline).
 
 None yet.
 
+## Found, fixed here, to report (draft awaiting the owner's OK)
+
+### A build after a cancelled build can fail to link until Rebuild
+
+Found 3 December 2026 chasing the flaky `build-real` cancel test. Checked
+against upstream `main` (`ba08e82`): `src/main/services/build-service.ts` and
+`build.ts` are identical there.
+
+**Draft issue text:**
+
+> **Build after Cancel can fail until a Rebuild**
+>
+> `BuildService.startInner` writes the incremental-build stamp
+> (`out/.msxdevstudio-stamp`) after every build except `clean`, including one
+> the user cancelled. Cancel kills the compiler where it stands, which can be
+> half-way through writing a `.rel`. That truncated `.rel` is newer than its
+> source, the stamp now vouches for `out/`, so `needsFullRebuild` says no and
+> MSXgl's `CompileSkipOld` keeps the broken file: the next builds fail to link
+> until the user runs Rebuild. It depends on timing (where the kill lands), so
+> it shows up as "sometimes Build fails after I cancelled one".
+>
+> Fix: after a cancelled build, remove the stamp instead of writing it, so the
+> next build is a full one (`needsFullRebuild` already treats `.rel`s without
+> a stamp that way). A deterministic test drives it with a fake MSXgl that
+> writes half a `.rel` and is killed (`build-service.test.ts`, "leaves the next
+> build a full one").
+
+Offer as a PR with the fix (`removeBuildStamp` in `build.ts`, two lines in
+`build-service.ts`, the test), or as an issue only: the owner's choice.
+
+## Candidates to check before reporting
+
+| Candidate | Found in | Status |
+| --- | --- | --- |
+| Cancel pressed while resources are exporting does nothing: `BuildService.kill()` returns when no child process exists yet, and the build then runs to the end. The UI shows Cancel from `build:started`, which comes before the export. | Reading `kill()` for the stamp bug, 3 December | Not yet reproduced or fixed |
+
 ## Checked and not reported
 
 | Candidate | Found in | Verdict |
