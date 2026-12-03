@@ -381,3 +381,13 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   ran it in the fresh profile: MSXhex 1.0.0, OK. VS Code keeps a same-version
   extension's icon cached: clearing the profile's `CachedProfilesData` and
   `Cache` showed the new one.
+- **2026-12-03 (session 3, a new project):** The README's Getting started only
+  worked for an existing project, because the extension could not create one.
+  **New MSX Project** asks what the desktop's New Project asks (name, folder,
+  machine, target; disk targets marked as needing msxtar on macOS) and calls
+  the desktop's own `createProject`; the MSX view of an empty window offers
+  it with Open Folder. Getting started now has a new-project path and an
+  existing-project path. Unit test for its arguments; integration test
+  creating a real project from MSXgl's template (and refusing a folder in
+  use, and asking when given a menu's argument). The owner tried it from an
+  empty window, through to a running ROM: all OK.

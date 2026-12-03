@@ -15,6 +15,7 @@ import { DocumentService } from './host/documents'
 import { registerResourcesView, ResourcesView } from './host/resources-view'
 import { ThumbnailCache } from './host/thumbnails'
 import { BuildView, registerBuildView } from './host/build-view'
+import { registerNewProject } from './host/new-project'
 import { MAP_VUE_VIEW_TYPE, registerVueEditors, TILES_VUE_VIEW_TYPE, VueEditorHost } from './host/vue-editors'
 import { EmulatorController } from './host/emulator'
 import { mcpConfigText, McpHost } from './host/mcp'
@@ -62,6 +63,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
   registerResourcesView(context, resourcesView)
   const buildView = new BuildView(projects, builds, emulator)
   registerBuildView(context, buildView)
+  registerNewProject(context, toolchain)
 
   await projects.discover()
   log(`Project: ${projects.current ? `${projects.current.root}/${projects.current.projectFile}` : '(none found)'}`)

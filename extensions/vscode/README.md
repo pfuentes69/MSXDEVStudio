@@ -48,7 +48,7 @@ on a Mac, so builds use native ones:
 
 | Setting | Value |
 | --- | --- |
-| `msxdevstudio.msxglPath` | Your MSXgl checkout (required) |
+| `msxdevstudio.msxglPath` | Your MSXgl checkout, unless it is in `~/MSXgl` or `~/Development/MSX/MSXgl` |
 | `msxdevstudio.hex2binPath` | Only to use another MSXhex than the one Build MSXhex made (macOS) or MSXgl's own (elsewhere) |
 | `msxdevstudio.sdccBinDir` | Only if SDCC is not where it is looked for (macOS: `sdcc` on `PATH`; elsewhere MSXgl's own) |
 | `msxdevstudio.nodePath` | Only if `node` is not on `PATH`. Never VS Code's own executable |
@@ -61,8 +61,36 @@ Toolchain** to see which tools were found and where.
 
 ## Getting started
 
-1. Open a folder that holds an MSXgl project (a `.msxproj` file). To try it,
-   copy `demo_msx1` from the MSXDEVStudio repository.
+First, the extension must find your MSXgl checkout: it looks in `~/MSXgl`
+and `~/Development/MSX/MSXgl`; anywhere else, set `msxdevstudio.msxglPath`.
+On macOS, also run **Build MSXhex for this Mac** once. **Check Toolchain**
+shows what was found.
+
+### A new project
+
+1. Run **MSXDEVStudio: New MSX Project…** from the Command Palette, or click
+   **New MSX Project** in the MSX view of an empty window.
+2. Answer four questions:
+   - a **name**: letters, digits, `-` and `_`; it names the folder, the
+     `.msxproj` and the ROM
+   - the **folder** to create it in
+   - the **machine** (MSX1, MSX2…)
+   - the **target**. ROM 32 KB is the simplest start; the disk targets (DOS,
+     BIN disk) need msxtar, which does not run on macOS.
+3. The project opens. It is the project the desktop app's New Project makes:
+   MSXgl's template as `main.c`, its `msxgl_config.h`, a `.msxproj`, empty
+   `res/` and `content/` folders, and a `CLAUDE.md`/`AGENTS.md` that tells an
+   AI agent how to work in it.
+4. Press **Run** (▷) in the MSX Build view: the template builds and boots in
+   openMSX.
+5. Add art and sound with **New Resource** in the MSX Resources view, and
+   include the generated headers from `content/` in your C.
+
+### An existing project
+
+1. Open the folder that holds its `.msxproj` file. To look around first, copy
+   `demo_msx1` from the MSXDEVStudio repository: a small finished game with
+   tiles, a map, sprites, an animated tile and sound effects.
 2. Click **MSX** in the Activity Bar. It holds two views: **MSX Resources**
    and **MSX Build**.
 3. Click a resource to open it in its editor. Edit, undo (Cmd/Ctrl+Z) and
@@ -137,6 +165,7 @@ All are under **MSXDEVStudio:** in the Command Palette.
 
 | Command | What it does |
 | --- | --- |
+| New MSX Project… | A name, a folder, a machine and a target; creates the project from MSXgl's template and opens it |
 | New Resource… | A kind, a name and, for the kinds that have one, a screen mode; opens the new file |
 | New Tiled Screen… | A tileset with tile 0 reserved and a one-screen map over it |
 | Import Image… / Import Sheet… | The desktop's import dialogs, each in a panel |

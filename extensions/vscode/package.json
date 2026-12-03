@@ -225,6 +225,11 @@
         "category": "MSXDEVStudio"
       },
       {
+        "command": "msxdevstudio.newProject",
+        "title": "New MSX Project\u2026",
+        "category": "MSXDEVStudio"
+      },
+      {
         "command": "msxdevstudio.newResource",
         "title": "New Resource\u2026",
         "category": "MSXDEVStudio",
@@ -471,11 +476,11 @@
     "viewsWelcome": [
       {
         "view": "msxdevstudio.resources",
-        "contents": "No MSX project here: open a folder that holds an MSXgl project (a .msxproj file)."
+        "contents": "No MSX project here. Start one from MSXgl's template, or open a folder that holds a .msxproj file.\n[New MSX Project](command:msxdevstudio.newProject)\n[Open Folder](command:vscode.openFolder)"
       },
       {
         "view": "msxdevstudio.build",
-        "contents": "No MSX project here: open a folder that holds an MSXgl project (a .msxproj file)."
+        "contents": "No MSX project here. Create one or open one to build it."
       }
     ]
   },

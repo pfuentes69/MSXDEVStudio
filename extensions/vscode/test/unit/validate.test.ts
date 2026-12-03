@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseVueMessage, presetName, resourcePreset } from '../../src/core/validate'
+import { newProjectPreset, parseVueMessage, presetName, resourcePreset } from '../../src/core/validate'
 
 describe('the desktop editors’ webview messages', () => {
   it('accepts what the bridge sends', () => {
@@ -46,5 +46,15 @@ describe("the New commands' optional answers", () => {
       expect(resourcePreset(arg), JSON.stringify(arg)).toBeUndefined()
     }
     for (const arg of [undefined, {}, { id: 'msxdevstudio.resources' }, 7]) expect(presetName(arg), JSON.stringify(arg)).toBeUndefined()
+  })
+})
+
+describe("New MSX Project's optional answers", () => {
+  it('takes a full preset, and asks for anything else', () => {
+    const preset = { name: 'mygame', location: '/tmp/x', machine: '1', target: 'ROM_32K', open: false }
+    expect(newProjectPreset(preset)).toEqual(preset)
+    for (const arg of [undefined, {}, { id: 'msxdevstudio.resources' }, { ...preset, name: 'my game' }, { ...preset, location: '' }]) {
+      expect(newProjectPreset(arg), JSON.stringify(arg)).toBeUndefined()
+    }
   })
 })

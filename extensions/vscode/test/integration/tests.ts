@@ -1452,6 +1452,36 @@ export function defineTests(): void {
       await until(() => tabFor(made[3]), 'the map to open')
     })
 
+    it("New MSX Project makes the desktop's project from MSXgl's template, and refuses a folder in use", async () => {
+      const location = join(WS, '..', 'new-projects')
+      rmSync(location, { recursive: true, force: true })
+      mkdirSync(location, { recursive: true })
+      const preset = { name: 'mygame', location, machine: '2', target: 'ROM_48K', open: false }
+      const root = await vscode.commands.executeCommand<string>('msxdevstudio.newProject', preset)
+      assert.equal(root, join(location, 'mygame'))
+      for (const file of ['mygame.msxproj', 'main.c', 'msxgl_config.h', '.gitignore', 'CLAUDE.md', 'AGENTS.md', 'res', 'content']) assert.ok(existsSync(join(root, file)), file)
+      const project = JSON.parse(readFileSync(join(root, 'mygame.msxproj'), 'utf-8')) as { machine: string; target: string }
+      assert.deepEqual([project.machine, project.target], ['2', 'ROM_48K'])
+      // The same name again: the folder is not empty, and nothing in it changes.
+      const before = readFileSync(join(root, 'main.c'), 'utf-8')
+      assert.equal(await vscode.commands.executeCommand('msxdevstudio.newProject', preset), undefined)
+      assert.equal(readFileSync(join(root, 'main.c'), 'utf-8'), before)
+      // From the welcome view or a menu, VS Code's own argument is not a preset: it asks (here dismissed).
+      let settled = false
+      const asked = Promise.resolve(vscode.commands.executeCommand('msxdevstudio.newProject', { id: 'msxdevstudio.resources' })).then(
+        (value) => ((settled = true), value),
+        (error: unknown) => ((settled = true), Promise.reject(error))
+      )
+      await until(async () => {
+        if (!settled) await vscode.commands.executeCommand('workbench.action.closeQuickOpen')
+        await new Promise((resolve) => setTimeout(resolve, 200))
+        return settled
+      }, 'the name question to be dismissed')
+      assert.equal(await asked, undefined)
+      record('MVP.newProject', { root: 'new-projects/mygame', machine: project.machine, target: project.target })
+      rmSync(location, { recursive: true, force: true })
+    })
+
     it("run from the view's title bar, where VS Code passes its own argument, New asks instead of failing", async () => {
       for (const command of ['msxdevstudio.newResource', 'msxdevstudio.newTiledScreen']) {
         let settled = false

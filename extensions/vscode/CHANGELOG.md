@@ -19,6 +19,12 @@ the desktop app's own code rather than a copy of it.
   tileset and every map that places it) is one edit and one undo.
 - The editors follow your VS Code colour theme, light or dark.
 
+### Projects
+
+- **New MSX Project** creates a project from MSXgl's template, as the
+  desktop app's New Project does (a name, a folder, a machine, a target), with
+  the agent guide; the MSX view of an empty window offers it.
+
 ### Resources
 
 - An **MSX** view container in the Activity Bar holds the **MSX Resources**

@@ -52,6 +52,23 @@ export function resourcePreset(arg: unknown): { kind: ResourceKind; name: string
   return result.success ? result.data : undefined
 }
 
+const newProjectSchema = z.object({
+  name: z.string().regex(/^[A-Za-z0-9_-]+$/),
+  location: z.string().min(1),
+  machine: z.string().min(1),
+  target: z.string().min(1),
+  /** false: create it and do not open it (tests). */
+  open: z.boolean().optional()
+})
+
+export type NewProjectPreset = z.infer<typeof newProjectSchema>
+
+/** New MSX Project's answers given up front, or undefined to ask (a menu's own argument is not a preset). */
+export function newProjectPreset(arg: unknown): NewProjectPreset | undefined {
+  const result = newProjectSchema.safeParse(arg)
+  return result.success ? result.data : undefined
+}
+
 /** New Tiled Screen's name given up front, or undefined to ask (the same title-bar argument as above). */
 export function presetName(arg: unknown): string | undefined {
   return typeof arg === 'string' ? arg : undefined
