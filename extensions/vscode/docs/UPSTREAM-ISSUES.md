@@ -13,6 +13,7 @@ Upstream `main` checked: `ba08e82` (same as this branch's baseline).
 
 | Report | What | Status |
 | --- | --- | --- |
+| [Issue #5](https://github.com/GaragusoPD/MSXDEVStudio/issues/5) (3 December 2026) | Would Pablo take the VS Code extension: in this repository or apart, one PR or split; the licence's 2b (the owner will not publish it; glad to help maintain it if merged); an invitation to have his agent review #3, #4 and the fork. Text approved by the owner. Before it: the full desktop suite on Linux, 2064 passed, 5 skipped (two git tests need MSXgl's `.git`, which the harness leaves out; with it they pass). | Open |
 | [PR #4](https://github.com/GaragusoPD/MSXDEVStudio/pull/4) (3 December 2026), branch `fix/cancel-during-export` on the fork, made from upstream `main` `ba08e82` | Cancel pressed while resources export did nothing: `kill()` now holds it and the build stops before MSXgl. Independent of #3; the two branches merge without conflicts (checked). Desktop build tests on Linux 49 passed, 1 skipped, three runs in a row. | Open |
 | [PR #3](https://github.com/GaragusoPD/MSXDEVStudio/pull/3) (3 December 2026), branch `fix/build-stamp-after-cancel` on the fork, made from upstream `main` `ba08e82` | A build can fail after a cancelled build, until a Rebuild: the stamp is now removed after a cancel. The fix and test only, no extension code. Desktop build tests on Linux 49 passed, 1 skipped. | Open |
 

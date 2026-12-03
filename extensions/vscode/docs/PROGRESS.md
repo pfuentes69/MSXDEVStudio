@@ -33,15 +33,15 @@ Present these options to the owner and let them choose:
 
 1. **Follow up on upstream PRs #3 and #4** (the two cancel bugs;
    UPSTREAM-ISSUES.md).
-2. **An upstream PR** to `GaragusoPD/MSXDEVStudio` with the extension and the
-   desktop-side improvements made for it (listed in UPSTREAM-ISSUES.md). Once
-   accepted, the extension's repository URL moves to upstream.
+2. **The extension upstream:** wait for Pablo's answer to
+   [issue #5](https://github.com/GaragusoPD/MSXDEVStudio/issues/5) (where, and
+   one PR or split), then send a clean branch made from upstream `main`: the
+   extension and the desktop changes, the design docs (PLAN, R1, R2), no
+   session logs, evidence or proposal, and upstream's repository URL.
 3. **A Windows test run.** Not possible on this Mac. The toolchain resolver
    and its unit tests cover the Windows layout (`.exe`, MSXgl's bundled
    tools); nothing has run there.
 5. **Remaining rough edges** (decisions, not bugs):
-   - The Activity Bar icon is the MSX logo (a trademark): clear its use before
-     publishing or an upstream merge, or swap `media/activity-bar.png`.
    - Not in VS Code by choice: WebMSX (openMSX only), per-kind file icons in
      the Explorer (they would cost JSON features or the user's icon theme),
      and an `imgRules` editor (MSXimg does not run on macOS).
@@ -391,3 +391,8 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   creating a real project from MSXgl's template (and refusing a folder in
   use, and asking when given a menu's argument). The owner tried it from an
   empty window, through to a running ROM: all OK.
+- **2026-12-03 (session 3, the Activity Bar icon):** The MSX logo (a
+  trademark) is replaced by a one-colour silhouette of MSXDEVStudio's own icon
+  (`build/icon.png`: its dark frame, panels and band opaque, its white letters
+  see-through), here and in what goes upstream. Preparing the upstream
+  proposal: an issue first (the owner's choice), then a clean branch.
