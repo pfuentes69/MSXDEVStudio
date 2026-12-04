@@ -2,7 +2,8 @@
 
 The original desktop app is
 [GaragusoPD/MSXDEVStudio](https://github.com/GaragusoPD/MSXDEVStudio). This fork
-(`pfuentes69/MSXDEVStudio`) has issues turned off. When the extension work
+(`pfuentes69/MSXDEVStudio`) has its own issues (turned on by 4 December 2026)
+for what testing the extension finds; when the extension work
 finds a bug in the desktop code, it is checked against upstream `main` and
 reported there as an issue or a PR (the owner's instruction, 2 December 2026).
 Only real upstream bugs are reported, not adaptations for VS Code.
@@ -13,6 +14,7 @@ Upstream `main` checked: `ba08e82` (same as this branch's baseline).
 
 | Report | What | Status |
 | --- | --- | --- |
+| [PR #6](https://github.com/GaragusoPD/MSXDEVStudio/pull/6) (4 December 2026), branch `fix/msx1-template-for-dual-machines` on the fork, made from upstream `main` `ba08e82` | From [fork issue #2](https://github.com/pfuentes69/MSXDEVStudio/issues/2). New projects for Machine `12`/`122P` got `template_msx2` and showed a green screen on the C-BIOS MSX1 that MSXgl boots for them. Now `includesMsx1` picks the plain template and the kit's MSX1 modes, and the guide's VRAM calls follow the template. The sprite sections keep 915ee63's caveat. Linux: check 0 errors; full suite 2042 passed, 5 skipped, 2 failed (the git tests, MSXgl's `.git` left out). A 122P boot on C-BIOS MSX1 gave R#0–R#7 `02 A8 0F 00 00 6F 07 02` (green) before the fix and `00 F0 00 80 01 36 07 F1` (template text) after. Text approved by the owner. The fix is on the fork's `main` too (cherry-picked), with the extension's machine picker naming the template `templateDirFor` gives. | Open |
 | [Issue #5](https://github.com/GaragusoPD/MSXDEVStudio/issues/5) (3 December 2026) | Would Pablo take the VS Code extension: in this repository or apart, one PR or split; the licence's 2b (the owner will not publish it; glad to help maintain it if merged); an invitation to have their agent review #3, #4 and the fork. Text approved by the owner. Before it: the full desktop suite on Linux, 2064 passed, 5 skipped (two git tests need MSXgl's `.git`, which the harness leaves out; with it they pass). | Open |
 | [PR #4](https://github.com/GaragusoPD/MSXDEVStudio/pull/4) (3 December 2026), branch `fix/cancel-during-export` on the fork, made from upstream `main` `ba08e82` | Cancel pressed while resources export did nothing: `kill()` now holds it and the build stops before MSXgl. Independent of #3; the two branches merge without conflicts (checked). Desktop build tests on Linux 49 passed, 1 skipped, three runs in a row. | Open |
 | [PR #3](https://github.com/GaragusoPD/MSXDEVStudio/pull/3) (3 December 2026), branch `fix/build-stamp-after-cancel` on the fork, made from upstream `main` `ba08e82` | A build can fail after a cancelled build, until a Rebuild: the stamp is now removed after a cancel. The fix and test only, no extension code. Desktop build tests on Linux 49 passed, 1 skipped. | Open |
