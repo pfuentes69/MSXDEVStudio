@@ -24,6 +24,23 @@ import type { MsxProject } from '../../shared/msxproj'
 const isMsx1 = (machine: string): boolean => machine === '1'
 
 /**
+ * Where the MCP tools come from, which differs by host: the server name an
+ * agent sees in its tool names (`mcp__<server>__build`) and how the user turns
+ * it on. The tools themselves are the same (`createMcpServer`).
+ */
+export interface GuideMcp {
+  server: string
+  /** Completes "the user …": how this host turns the server on, in Markdown. */
+  enabled: string
+}
+
+/** The desktop app's: its MCP server is named `msxdevstudio` in Preferences. */
+export const DESKTOP_GUIDE_MCP: GuideMcp = {
+  server: 'msxdevstudio',
+  enabled: 'turned on Preferences ▸ Claude (MCP) in MSXDEVStudio'
+}
+
+/**
  * One guide, written twice under the two names agents look for. Content is
  * mostly fixed; the header states this project's facts and the sprite section
  * follows the machine, because OR-color layers are a sprite mode 2 feature.
@@ -31,9 +48,10 @@ const isMsx1 = (machine: string): boolean => machine === '1'
 export function agentGuideFiles(
   project: MsxProject,
   msxglPath: string,
-  kit?: Pick<NewGameRequest, 'kit' | 'audio' | 'displayMode'>
+  kit?: Pick<NewGameRequest, 'kit' | 'audio' | 'displayMode'>,
+  mcp: GuideMcp = DESKTOP_GUIDE_MCP
 ): { name: string; content: string }[] {
-  const content = agentGuide(project, msxglPath, kit)
+  const content = agentGuide(project, msxglPath, kit, mcp)
   return [
     { name: 'CLAUDE.md', content },
     { name: 'AGENTS.md', content }
@@ -43,7 +61,8 @@ export function agentGuideFiles(
 function agentGuide(
   project: MsxProject,
   msxglPath: string,
-  kit?: Pick<NewGameRequest, 'kit' | 'audio' | 'displayMode'>
+  kit: Pick<NewGameRequest, 'kit' | 'audio' | 'displayMode'> | undefined,
+  mcp: GuideMcp
 ): string {
   const msx1 = isMsx1(project.machine)
   // The VRAM calls follow msxgl_config.h, which comes from the template:
@@ -88,8 +107,7 @@ meisei was asked to run a non-ROM target. On Linux/macOS they arrive mod 256.
 
 ### When MSXDEVStudio's MCP tools are connected
 
-If you have tools named \`mcp__msxdevstudio__*\` (the user turned on Preferences ▸
-Claude (MCP) in MSXDEVStudio), you are working **in the IDE the user has
+If you have tools named \`mcp__${mcp.server}__*\` (the user ${mcp.enabled}), you are working **in the IDE the user has
 open**. Prefer them to the shell for these jobs:
 
 - \`build\` instead of \`./build.sh\`: the same build, but the user watches it in

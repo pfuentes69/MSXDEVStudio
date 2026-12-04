@@ -117,6 +117,14 @@ describe('agentGuideFiles', () => {
     expect(guide('2')).toContain('CC bit')
   })
 
+  it("names the host's MCP server and how it is turned on", () => {
+    expect(guide('1')).toContain('tools named `mcp__msxdevstudio__*` (the user turned on Preferences ▸ Claude (MCP) in MSXDEVStudio)')
+    const project = normalizeProject({ name: 'mygame', machine: '1' }, 'mygame')
+    const text = agentGuideFiles(project, '/home/me/MSXgl', undefined, { server: 'other-host', enabled: 'started it' })[0].content
+    expect(text).toContain('tools named `mcp__other-host__*` (the user started it)')
+    expect(text).not.toContain('mcp__msxdevstudio__')
+  })
+
   it('warns a dual-machine project that mode 2 is not everywhere', () => {
     expect(guide('12')).toContain('which includes MSX1')
     expect(guide('2')).not.toContain('which includes MSX1')

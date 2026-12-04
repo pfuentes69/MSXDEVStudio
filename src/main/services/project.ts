@@ -24,7 +24,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import type { NewProjectRequest, OpenProject } from '../../shared/ipc'
 import { includesMsx1 } from '../../shared/msxgl-consts'
-import { agentGuideFiles } from './agent-guide'
+import { agentGuideFiles, type GuideMcp } from './agent-guide'
 import {
   generateProjectConfig,
   IMPORTED_CONFIG_KEYS,
@@ -157,7 +157,8 @@ export function launcherScripts(msxglPath: string): { name: string; content: str
  * `.msxproj`, empty `content/` and `res/` folders, `.gitignore`, terminal
  * launchers, and the `CLAUDE.md`/`AGENTS.md` agent guide.
  */
-export function createProject(request: NewProjectRequest, msxglPath: string): OpenProject {
+/** `mcp` is the host's MCP setup for the agent guide; the desktop's by default. */
+export function createProject(request: NewProjectRequest, msxglPath: string, mcp?: GuideMcp): OpenProject {
   const root = join(request.location, request.name)
   if (existsSync(root) && readdirSync(root).length > 0) {
     throw new Error(`"${root}" already exists and is not empty`)
@@ -185,7 +186,7 @@ export function createProject(request: NewProjectRequest, msxglPath: string): Op
     { name: request.name, machine: request.machine, target: request.target, libModules: request.libModules },
     request.name
   )
-  for (const file of agentGuideFiles(project, msxglPath)) {
+  for (const file of agentGuideFiles(project, msxglPath, undefined, mcp)) {
     writeFileSync(join(root, file.name), file.content, 'utf-8')
   }
   return saveProject(root, `${request.name}${PROJECT_EXT}`, project)
