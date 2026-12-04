@@ -230,7 +230,7 @@ npm run package                               # VSIX
 
 # Clean-profile instance for the agent demo (MCP on 127.0.0.1:47813):
 D=$PWD/.work/vsix-profile; W=$PWD/.work/agent-demo
-code --user-data-dir $D/user-data --extensions-dir $D/extensions --install-extension msxdevstudio-vscode-0.1.1.vsix
+code --user-data-dir $D/user-data --extensions-dir $D/extensions --install-extension msxdevstudio-vscode-0.1.2.vsix
 MSXDEVSTUDIO_LOG=$W/extension.log "/Applications/Visual Studio Code.app/Contents/MacOS/Code" \
   --user-data-dir $D/user-data --extensions-dir $D/extensions --new-window $W/demo_msx1 &
 # Re-plant the compiler error first (the agent fixed it): add

@@ -1,8 +1,8 @@
 {
   "name": "msxdevstudio-vscode",
   "displayName": "MSXDEVStudio for VS Code",
-  "description": "MSX game development with MSXgl in VS Code: the MSXDEVStudio resource editors (tiles, maps, sprites, screens, music\u2026), native builds, openMSX, and MCP tools for AI agents.",
-  "version": "0.1.1",
+  "description": "MSX game development with MSXgl in VS Code: the MSXDEVStudio resource editors (tiles, maps, sprites, screens, music…), native builds, openMSX, and MCP tools for AI agents.",
+  "version": "0.1.2",
   "publisher": "msxdevstudio-local",
   "private": true,
   "license": "SEE LICENSE IN LICENSE",
@@ -231,28 +231,28 @@
       },
       {
         "command": "msxdevstudio.newProject",
-        "title": "New MSX Project\u2026",
+        "title": "New MSX Project…",
         "category": "MSXDEVStudio"
       },
       {
         "command": "msxdevstudio.newResource",
-        "title": "New Resource\u2026",
+        "title": "New Resource…",
         "category": "MSXDEVStudio",
         "icon": "$(add)"
       },
       {
         "command": "msxdevstudio.newTiledScreen",
-        "title": "New Tiled Screen\u2026",
+        "title": "New Tiled Screen…",
         "category": "MSXDEVStudio"
       },
       {
         "command": "msxdevstudio.importImage",
-        "title": "Import Image\u2026",
+        "title": "Import Image…",
         "category": "MSXDEVStudio"
       },
       {
         "command": "msxdevstudio.importSheet",
-        "title": "Import Sheet\u2026",
+        "title": "Import Sheet…",
         "category": "MSXDEVStudio"
       },
       {

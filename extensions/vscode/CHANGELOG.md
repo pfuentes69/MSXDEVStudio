@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.2 (December 2026)
 
 - **New MSX Project** with Machine *MSX1 + MSX2* or *MSX1 + MSX2 + MSX2+*
   now starts from MSXgl's MSX1 template, which boots on the MSX1 that openMSX
