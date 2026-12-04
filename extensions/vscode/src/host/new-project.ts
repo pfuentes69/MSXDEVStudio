@@ -12,6 +12,7 @@ import { dirname } from 'node:path'
 import { createProject } from '../../../../src/main/services/project'
 import { defaultProject } from '../../../../src/shared/msxproj'
 import { CURATED_TARGETS, MSX_MACHINES, MSX_TARGETS, type Machine } from '../../../../src/shared/msxgl-consts'
+import { templateLabel } from '../core/new-project'
 import { newProjectPreset, type NewProjectPreset } from '../core/validate'
 import type { ToolchainService } from './toolchain'
 
@@ -71,7 +72,7 @@ async function ask(): Promise<NewProjectPreset | undefined> {
   if (!picked?.[0]) return
 
   const machine = await vscode.window.showQuickPick(
-    MSX_MACHINES.map((entry) => ({ label: entry.label, description: entry.value === '1' ? 'MSXgl template' : 'MSXgl MSX2 template', value: entry.value })),
+    MSX_MACHINES.map((entry) => ({ label: entry.label, description: templateLabel(entry.value), value: entry.value })),
     { title: 'New MSX project (3/4): machine' }
   )
   if (!machine) return

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **New MSX Project** with Machine *MSX1 + MSX2* or *MSX1 + MSX2 + MSX2+*
+  now starts from MSXgl's MSX1 template, which boots on the MSX1 that openMSX
+  starts for those machines. Before, it got the MSX2 template and showed a
+  green screen ([fork issue #2](https://github.com/pfuentes69/MSXDEVStudio/issues/2);
+  the desktop fix is upstream
+  [PR #6](https://github.com/GaragusoPD/MSXDEVStudio/pull/6)). The machine
+  picker names the template each machine gets.
+
 ## 0.1.1 (December 2026)
 
 - On a Mac, when a build or run is blocked only because MSXhex is missing,
