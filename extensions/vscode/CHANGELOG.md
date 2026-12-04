@@ -9,6 +9,16 @@
   the desktop fix is upstream
   [PR #6](https://github.com/GaragusoPD/MSXDEVStudio/pull/6)). The machine
   picker names the template each machine gets.
+- A new project's `CLAUDE.md`/`AGENTS.md` describes the extension's MCP
+  server: its tools are `mcp__msxdevstudio-vscode__*`, turned on with
+  `msxdevstudio.mcp.enabled` or **Start MCP Server** and **Write .mcp.json
+  for Claude Code**. It described the desktop app's Preferences and tool
+  names.
+- Microsoft's C/C++ extension finds MSXgl's headers. New MSX Project writes
+  `.vscode/c_cpp_properties.json` with MSXgl's include paths and defines, and
+  **Write C/C++ IntelliSense Settings** adds the same to an open project
+  (keeping any other configuration in the file). Before, `main.c` showed
+  `cannot open source file "font/font_mgl_sample8.h"`, though it built.
 
 ## 0.1.1 (December 2026)
 

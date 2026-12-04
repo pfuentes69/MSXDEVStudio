@@ -169,7 +169,7 @@ All are under **MSXDEVStudio:** in the Command Palette.
 
 | Command | What it does |
 | --- | --- |
-| New MSX Project… | A name, a folder, a machine and a target; creates the project from MSXgl's template and opens it |
+| New MSX Project… | A name, a folder, a machine and a target; creates the project from MSXgl's template, with C/C++ IntelliSense settings, and opens it |
 | New Resource… | A kind, a name and, for the kinds that have one, a screen mode; opens the new file |
 | New Tiled Screen… | A tileset with tile 0 reserved and a one-screen map over it |
 | Import Image… / Import Sheet… | The desktop's import dialogs, each in a panel |
@@ -184,6 +184,7 @@ All are under **MSXDEVStudio:** in the Command Palette.
 | Build MSXhex for this Mac | Compiles MSXhex from your MSXgl checkout (macOS) |
 | Start / Stop MCP Server | The server for agents |
 | Write .mcp.json for Claude Code | Adds the server to the project's `.mcp.json` |
+| Write C/C++ IntelliSense Settings | Adds an `MSXgl` configuration to `.vscode/c_cpp_properties.json`, so Microsoft's C/C++ extension finds MSXgl's headers (New MSX Project writes it too) |
 
 ## Limitations
 

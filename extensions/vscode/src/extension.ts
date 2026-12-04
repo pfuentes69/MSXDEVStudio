@@ -18,7 +18,9 @@ import { BuildView, registerBuildView } from './host/build-view'
 import { registerNewProject } from './host/new-project'
 import { MAP_VUE_VIEW_TYPE, registerVueEditors, TILES_VUE_VIEW_TYPE, VueEditorHost } from './host/vue-editors'
 import { EmulatorController } from './host/emulator'
-import { mcpConfigText, McpHost } from './host/mcp'
+import { McpHost } from './host/mcp'
+import { writeCppPropertiesCommand } from './host/cpp-properties'
+import { MCP_SERVER_NAME, mcpConfigText } from './core/mcp-config'
 import { ProjectService } from './host/project'
 import { formatCheck, ToolchainService } from './host/toolchain'
 import { BUILD_MSXHEX_TITLE, buildMsxhex } from './core/toolchain'
@@ -175,6 +177,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
     return result
   })
   register('msxdevstudio.stopMcp', () => mcp.stop())
+  register('msxdevstudio.writeCppProperties', () => {
+    const open = projects.current
+    return writeCppPropertiesCommand(open && { root: open.root, target: open.project.target, machine: open.project.machine }, toolchain.resolve().msxgl)
+  })
   register('msxdevstudio.writeMcpConfig', async () => {
     const open = projects.current
     if (!open) return void vscode.window.showErrorMessage('MSXDEVStudio: no project is open.')
@@ -182,7 +188,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
     const path = join(open.root, '.mcp.json')
     const existing = await readFile(path, 'utf-8').catch(() => null)
     await writeFile(path, mcpConfigText(existing, url), 'utf-8')
-    void vscode.window.showInformationMessage(`Wrote ${path} (server "msxdevstudio-vscode" → ${url}). Run claude from that folder.`)
+    void vscode.window.showInformationMessage(`Wrote ${path} (server "${MCP_SERVER_NAME}" → ${url}). Run claude from that folder.`)
   })
 
   // ── tasks: the same BuildController, from Run Task and keybindings ─────

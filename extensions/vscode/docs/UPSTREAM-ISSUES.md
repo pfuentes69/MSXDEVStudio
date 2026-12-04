@@ -87,3 +87,8 @@ offered as one PR only if the owner wants that:
   can hold unsaved edits can refresh against them. The exporter is unchanged.
 - The undo route in the sfx, music, screen, world, software-sprite and
   bitmap-tile sessions as well.
+- `main/services/agent-guide.ts`: `agentGuideFiles` takes an optional
+  `GuideMcp` (the MCP server's name and how the host turns it on; the
+  desktop's by default), and `createProject` passes it through, so a project
+  made in VS Code tells its agent about `mcp__msxdevstudio-vscode__*`
+  (fork issue #2).

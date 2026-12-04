@@ -12,6 +12,8 @@ import { dirname } from 'node:path'
 import { createProject } from '../../../../src/main/services/project'
 import { defaultProject } from '../../../../src/shared/msxproj'
 import { CURATED_TARGETS, MSX_MACHINES, MSX_TARGETS, type Machine } from '../../../../src/shared/msxgl-consts'
+import { VSCODE_GUIDE_MCP } from '../core/mcp-config'
+import { writeCppProperties } from './cpp-properties'
 import { templateLabel } from '../core/new-project'
 import { newProjectPreset, type NewProjectPreset } from '../core/validate'
 import type { ToolchainService } from './toolchain'
@@ -35,11 +37,13 @@ export async function newProject(toolchain: ToolchainService, arg?: unknown): Pr
   let root: string
   try {
     const libModules = [...defaultProject(answers.name).libModules]
-    root = createProject({ name: answers.name, location: answers.location, machine: answers.machine as Machine, target: answers.target, libModules }, msxgl).root
+    root = createProject({ name: answers.name, location: answers.location, machine: answers.machine as Machine, target: answers.target, libModules }, msxgl, VSCODE_GUIDE_MCP).root
   } catch (error) {
     void vscode.window.showErrorMessage(`MSXDEVStudio: ${error instanceof Error ? error.message : String(error)}`)
     return
   }
+  // The new folder is what opens, so it is the workspace folder C/C++ reads `.vscode` from.
+  await writeCppProperties({ root, target: answers.target, machine: answers.machine }, root, msxgl).catch(() => null)
   if (preset?.open === false) return root
 
   // Into this window when it has nothing open; otherwise the person chooses.

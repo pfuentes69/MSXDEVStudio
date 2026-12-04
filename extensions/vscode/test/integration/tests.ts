@@ -1462,6 +1462,18 @@ export function defineTests(): void {
       for (const file of ['mygame.msxproj', 'main.c', 'msxgl_config.h', '.gitignore', 'CLAUDE.md', 'AGENTS.md', 'res', 'content']) assert.ok(existsSync(join(root, file)), file)
       const project = JSON.parse(readFileSync(join(root, 'mygame.msxproj'), 'utf-8')) as { machine: string; target: string }
       assert.deepEqual([project.machine, project.target], ['2', 'ROM_48K'])
+      // The agent guide names this server and how it is turned on here, not the desktop's.
+      const guide = readFileSync(join(root, 'CLAUDE.md'), 'utf-8')
+      assert.ok(guide.includes('mcp__msxdevstudio-vscode__*'), 'guide names the VS Code server')
+      assert.ok(!guide.includes('mcp__msxdevstudio__*') && !guide.includes('Preferences ▸ Claude (MCP)'), 'guide drops the desktop setup')
+      // C/C++ IntelliSense finds MSXgl's headers the way the build does.
+      const cpp = JSON.parse(readFileSync(join(root, '.vscode', 'c_cpp_properties.json'), 'utf-8')) as {
+        configurations: { name: string; includePath: string[]; defines: string[] }[]
+      }
+      assert.equal(cpp.configurations[0].name, 'MSXgl')
+      assert.ok(cpp.configurations[0].includePath.includes('${workspaceFolder}'))
+      assert.ok(cpp.configurations[0].includePath.some((entry) => entry.endsWith('/engine/content')))
+      assert.ok(cpp.configurations[0].defines.includes('MSX_VERSION=MSX_2') && cpp.configurations[0].defines.includes('TARGET=TARGET_ROM_48K'))
       // The same name again: the folder is not empty, and nothing in it changes.
       const before = readFileSync(join(root, 'main.c'), 'utf-8')
       assert.equal(await vscode.commands.executeCommand('msxdevstudio.newProject', preset), undefined)
@@ -1480,6 +1492,24 @@ export function defineTests(): void {
       assert.equal(await asked, undefined)
       record('MVP.newProject', { root: 'new-projects/mygame', machine: project.machine, target: project.target })
       rmSync(location, { recursive: true, force: true })
+    })
+
+    it('Write C/C++ IntelliSense Settings adds the MSXgl configuration to the open project and keeps the others', async () => {
+      const dir = join(WS, '.vscode')
+      const path = join(dir, 'c_cpp_properties.json')
+      const before = existsSync(path) ? readFileSync(path, 'utf-8') : null
+      mkdirSync(dir, { recursive: true })
+      writeFileSync(path, JSON.stringify({ configurations: [{ name: 'Mine', includePath: ['/x'] }], version: 4 }))
+      try {
+        await vscode.commands.executeCommand('msxdevstudio.writeCppProperties')
+        const cpp = JSON.parse(readFileSync(path, 'utf-8')) as { configurations: { name: string; includePath: string[]; defines: string[] }[] }
+        assert.deepEqual(cpp.configurations.map((c) => c.name), ['MSXgl', 'Mine'])
+        assert.equal(cpp.configurations[0].includePath[0], '${workspaceFolder}')
+        assert.ok(cpp.configurations[0].defines.includes('MSX_VERSION=MSX_1'))
+      } finally {
+        if (before === null) rmSync(path)
+        else writeFileSync(path, before)
+      }
     })
 
     it("run from the view's title bar, where VS Code passes its own argument, New asks instead of failing", async () => {

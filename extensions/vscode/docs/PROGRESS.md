@@ -20,18 +20,18 @@ container, the repository URL, a Linux test run (all green), and rough edges
 
 | Field | Value |
 | --- | --- |
-| Last session | 3 December 2026 (session 4): a blocked build offers Build MSXhex itself, found by the owner's VSIX install in an everyday profile. Before it, session 3: the Resources view check (four fixes), the missing panels, the MVP polish, New MSX Project, two cancel fixes (upstream PRs #3, #4) and upstream issue #5 |
-| Branch | `main` (the fork's). `vscode-feasibility` was merged into it on 3 December ([PR #1](https://github.com/pfuentes69/MSXDEVStudio/pull/1), merge `0d9efff`) and then deleted. Upstream fix branches `fix/build-stamp-after-cancel` (PR #3) and `fix/cancel-during-export` (PR #4) are on the fork too |
+| Last session | 4 December 2026 (session 5): fork issue #2 — the MSX1 template for `12`/`122P` (upstream [PR #6](https://github.com/GaragusoPD/MSXDEVStudio/pull/6), cherry-picked here), the machine picker's template label, the guide's MCP paragraph for VS Code, and C/C++ IntelliSense settings. Before it, session 4 (3 December): a blocked build offers Build MSXhex itself, found by the owner's VSIX install in an everyday profile. Before it, session 3: the Resources view check (four fixes), the missing panels, the MVP polish, New MSX Project, two cancel fixes (upstream PRs #3, #4) and upstream issue #5 |
+| Branch | `main` (the fork's). `vscode-feasibility` was merged into it on 3 December ([PR #1](https://github.com/pfuentes69/MSXDEVStudio/pull/1), merge `0d9efff`) and then deleted. Upstream fix branches `fix/build-stamp-after-cancel` (PR #3) and `fix/cancel-during-export` (PR #4) are on the fork too, and `fix/msx1-template-for-dual-machines` (PR #6), whose commit is also on `main` (`34b57e9`) |
 | Upstream | `GaragusoPD/MSXDEVStudio` (fork parent), added locally as remote `upstream` (read-only); its `main` = our baseline `ba08e82` |
 | Working tree | Clean |
 | Processes left running | None |
-| Tests at stop | macOS: extension unit 34/34 (after New MSX Project); integration 76/76 on the last full run (after the MSXhex command), and the resources group 7/7 after New MSX Project. The committed `evidence/raw/integration/integration-evidence.json` is from that group run, not a full one. Desktop on Linux (Docker): `npm run check` clean, the full suite 2064 passed, 5 skipped (two git tests need MSXgl's `.git`; the harness copies MSXgl without it, so set it aside or include it). Linux x86-64 (Docker, Debian 13): type check, unit 22/22 (8 macOS-only skipped), integration 75/75. Desktop: `build-service.test.ts` has the 8 macOS ENOEXEC failures of the baseline and the new test passes; root `npm run check` clean (0 errors, 2 old warnings) |
+| Tests at stop | macOS (4 December, session 5): extension unit 42/42, integration 78/78 in a full run; the committed `evidence/raw/integration/` is from that run. Desktop on Linux (Docker) for PR #6: `npm run check` 0 errors, full suite 2042 passed, 5 skipped, 2 failed (the two git tests: the harness copies MSXgl without `.git`). Earlier: Desktop on Linux (Docker): `npm run check` clean, the full suite 2064 passed, 5 skipped (two git tests need MSXgl's `.git`; the harness copies MSXgl without it, so set it aside or include it). Linux x86-64 (Docker, Debian 13): type check, unit 22/22 (8 macOS-only skipped), integration 75/75. Desktop: `build-service.test.ts` has the 8 macOS ENOEXEC failures of the baseline and the new test passes; root `npm run check` clean (0 errors, 2 old warnings) |
 
 ## Resume here (next session)
 
 Present these options to the owner and let them choose:
 
-1. **See what upstream said** about PRs #3 and #4 and issue #5:
+1. **See what upstream said** about PRs #3, #4 and #6 and issue #5:
    `gh pr list -R GaragusoPD/MSXDEVStudio --state all` and
    `gh issue view 5 -R GaragusoPD/MSXDEVStudio --comments`. Answer review
    comments; nothing is posted without the owner's OK.
@@ -422,3 +422,20 @@ be recreated. `MSXDEVSTUDIO_GREP="M1-D"` runs one integration group.
   rather than over the same version (which needed `--force` and could leave
   VS Code's caches stale). `package-lock.json` still said 0.0.1; now 0.1.1.
   README: how to update.
+- **2026-12-04 (session 5):** [Fork issue #2](https://github.com/pfuentes69/MSXDEVStudio/issues/2),
+  from the owner testing a `122P` project. (1) Upstream bug: `templateDirFor`
+  and the game kit's `isMsx1` gave `12`/`122P` the MSX2 template and modes,
+  which fail on the C-BIOS MSX1 MSXgl boots for them. Fixed with
+  `includesMsx1` as upstream [PR #6](https://github.com/GaragusoPD/MSXDEVStudio/pull/6)
+  (text approved by the owner), proved by booting a `122P` project in openMSX
+  in Docker (R#0–R#7 `02 A8 0F 00 00 6F 07 02` green before,
+  `00 F0 00 80 01 36 07 F1` text after), and cherry-picked onto `main`.
+  (2) The machine picker's label comes from `templateDirFor`. (3) The agent
+  guide takes the host's MCP setup (`GuideMcp`); New MSX Project passes VS
+  Code's (`core/mcp-config.ts`, which now also holds `MCP_SERVER_NAME` and
+  `mcpConfigText`). (4) New MSX Project writes `.vscode/c_cpp_properties.json`
+  (`core/cpp-properties.ts`: MSXgl's `-I`/`-D` from `compiler.js`, SDCC
+  keywords defined away, the bundled SDCC version), and **Write C/C++
+  IntelliSense Settings** adds it to an open project; checked with `clang
+  -fsyntax-only` over the template (no include errors left, only SDCC-isms).
+  Unit 42/42, integration 78/78.

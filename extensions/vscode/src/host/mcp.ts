@@ -35,8 +35,6 @@ import type { DocumentService } from './documents'
 import type { EmulatorController } from './emulator'
 import type { ProjectService } from './project'
 
-export const MCP_SERVER_NAME = 'msxdevstudio-vscode'
-
 export interface McpStatus {
   running: boolean
   url: string | null
@@ -303,21 +301,6 @@ export class McpHost implements vscode.Disposable {
     void this.stop()
     this.changed.dispose()
   }
-}
-
-/** The `.mcp.json` entry Claude Code reads — the URL only, nothing machine-secret. Keeps other servers. */
-export function mcpConfigText(existing: string | null, url: string): string {
-  let config: { mcpServers?: Record<string, unknown> } = {}
-  if (existing) {
-    try {
-      const parsed = JSON.parse(existing) as unknown
-      if (typeof parsed === 'object' && parsed !== null) config = parsed as typeof config
-    } catch {
-      // A broken file is replaced rather than merged into.
-    }
-  }
-  config.mcpServers = { ...(config.mcpServers ?? {}), [MCP_SERVER_NAME]: { type: 'http', url } }
-  return `${JSON.stringify(config, null, 2)}\n`
 }
 
 function reply(res: ServerResponse, status: number, message: string, headers: Record<string, string> = {}): void {

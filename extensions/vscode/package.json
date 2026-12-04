@@ -220,6 +220,11 @@
         "category": "MSXDEVStudio"
       },
       {
+        "command": "msxdevstudio.writeCppProperties",
+        "title": "Write C/C++ IntelliSense Settings",
+        "category": "MSXDEVStudio"
+      },
+      {
         "command": "msxdevstudio.showTextSource",
         "title": "Open as JSON Text",
         "category": "MSXDEVStudio"
